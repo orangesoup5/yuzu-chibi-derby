@@ -11,6 +11,8 @@
         const memFallback = new Map();
         let dbPromise = null;
         let state = createEmptyPack();
+        let lastActiveCharIds = null;
+        let cachedWebpSupport = null;
 
         function createEmptyPack() {
           return {
@@ -122,7 +124,64 @@
           return img;
         }
 
-        function hydrateAllIntoRoster() {
+        function releaseImg(img) {
+          if (img) {
+            try { img.src = ""; } catch (_) {}
+          }
+        }
+
+        function estimateStateBytes() {
+          let total = 0;
+          const chars = state && state.chars ? state.chars : {};
+          for (const cid of Object.keys(chars)) {
+            const e = chars[cid];
+            if (!e || typeof e !== "object") continue;
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
+              const m = e[k];
+              if (m) total += m.dataUrl ? m.dataUrl.length * 0.75 : (Number(m.sizeBytes) || 0);
+            }
+            if (e.voices && typeof e.voices === "object") {
+              for (const ch of VOICE_CHANNELS) {
+                const list = Array.isArray(e.voices[ch]) ? e.voices[ch] : [];
+                for (let i = 0; i < list.length; i++) {
+                  const v = list[i];
+                  if (v) total += v.dataUrl ? v.dataUrl.length * 0.75 : (Number(v.sizeBytes) || 0);
+                }
+              }
+            }
+          }
+          if (state && state.bgm) {
+            total += state.bgm.dataUrl ? state.bgm.dataUrl.length * 0.75 : (Number(state.bgm.sizeBytes) || 0);
+          }
+          return total;
+        }
+
+        function releaseDecodedMedia() {
+          for (const char of ROSTER) {
+            releaseImg(char.chibiSprite);
+            releaseImg(char.slimeDiffSprite);
+            releaseImg(char.portraitSprite);
+            char.chibiSprite = null;
+            char.slimeDiffSprite = null;
+            char.portraitSprite = null;
+            if (char.exprSprites && typeof char.exprSprites === "object") {
+              for (const m of EXPR_SLOT_META) {
+                releaseImg(char.exprSprites[m.exprKey]);
+                char.exprSprites[m.exprKey] = null;
+              }
+            } else {
+              char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
+            }
+          }
+          AudioBus.clearDecodedCache();
+        }
+
+        function hydrateAllIntoRoster(activeCharIds) {
+          if (activeCharIds !== undefined && activeCharIds !== null) {
+            lastActiveCharIds = activeCharIds instanceof Set
+              ? new Set(activeCharIds)
+              : new Set(Array.isArray(activeCharIds) ? activeCharIds : []);
+          }
           // 1. Restore custom characters registered by author
           if (Array.isArray(state.customCharacters)) {
             for (const spec of state.customCharacters) {
@@ -131,32 +190,61 @@
               }
             }
           }
-          // 2. Apply images, bond titles, touch lines, and voice clips to ROSTER slots
+          const largePack = estimateStateBytes() >= 40 * 1024 * 1024;
+          // 2. Apply URLs/metadata; lazily hydrate only active match chibi/slimeDiff sprites
           for (const char of ROSTER) {
             const entry = state.chars[char.id];
+            // Never eagerly decode portraitSprite or exprSprites (not drawn on canvas)
+            releaseImg(char.portraitSprite);
+            char.portraitSprite = null;
+            if (!char.exprSprites) char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
+            for (const m of EXPR_SLOT_META) {
+              releaseImg(char.exprSprites[m.exprKey]);
+              char.exprSprites[m.exprKey] = null;
+            }
             if (!entry) {
+              releaseImg(char.chibiSprite);
+              releaseImg(char.slimeDiffSprite);
               char.chibiSprite = null;
               char.slimeDiffSprite = null;
-              char.portraitSprite = null;
               char.chibiDataUrl = null;
               char.slimeDiffDataUrl = null;
               char.portraitDataUrl = null;
-              char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
               char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
               continue;
             }
             char.chibiDataUrl = resolveAssetSrc(entry.chibi);
             char.slimeDiffDataUrl = resolveAssetSrc(entry.slimeDiff);
             char.portraitDataUrl = resolveAssetSrc(entry.portrait);
-            char.chibiSprite = char.chibiDataUrl ? createImgFromDataUrl(char.chibiDataUrl) : null;
-            char.slimeDiffSprite = char.slimeDiffDataUrl ? createImgFromDataUrl(char.slimeDiffDataUrl) : null;
-            char.portraitSprite = char.portraitDataUrl ? createImgFromDataUrl(char.portraitDataUrl) : null;
-            if (!char.exprSprites) char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
+            const shouldHydrate = lastActiveCharIds ? lastActiveCharIds.has(char.id) : !largePack;
+            if (shouldHydrate) {
+              if (char.chibiDataUrl) {
+                if (!char.chibiSprite || char.chibiSprite.src !== char.chibiDataUrl) {
+                  releaseImg(char.chibiSprite);
+                  char.chibiSprite = createImgFromDataUrl(char.chibiDataUrl);
+                }
+              } else {
+                releaseImg(char.chibiSprite);
+                char.chibiSprite = null;
+              }
+              if (char.slimeDiffDataUrl) {
+                if (!char.slimeDiffSprite || char.slimeDiffSprite.src !== char.slimeDiffDataUrl) {
+                  releaseImg(char.slimeDiffSprite);
+                  char.slimeDiffSprite = createImgFromDataUrl(char.slimeDiffDataUrl);
+                }
+              } else {
+                releaseImg(char.slimeDiffSprite);
+                char.slimeDiffSprite = null;
+              }
+            } else {
+              releaseImg(char.chibiSprite);
+              releaseImg(char.slimeDiffSprite);
+              char.chibiSprite = null;
+              char.slimeDiffSprite = null;
+            }
             if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
             for (const m of EXPR_SLOT_META) {
-              const src = resolveAssetSrc(entry[m.key]);
-              char.exprDataUrls[m.exprKey] = src;
-              char.exprSprites[m.exprKey] = src ? createImgFromDataUrl(src) : null;
+              char.exprDataUrls[m.exprKey] = resolveAssetSrc(entry[m.key]);
             }
             if (Array.isArray(entry.bondTitles) && entry.bondTitles.length >= 4) {
               char.bondTitles = entry.bondTitles.slice(0, 4);
@@ -170,6 +258,11 @@
           }
           // 3. Apply BGM
           AudioBus.setCustomBgm(state.bgm || null);
+        }
+
+        function hydrateMatchSprites(charIds) {
+          lastActiveCharIds = new Set(Array.isArray(charIds) ? charIds : []);
+          hydrateAllIntoRoster(lastActiveCharIds);
         }
 
         function mergeDefaultsNonDestructive(defaults) {
@@ -426,19 +519,21 @@
           return (c && (c.shortName || c.name)) || cid;
         }
 
-        function planExportParts(maxPartBytes = 10 * 1024 * 1024) {
-          const limit = Math.max(64 * 1024, Number(maxPartBytes) || 10 * 1024 * 1024);
+        function planExportPartsFromPack(packObj, maxPartBytes = 6 * 1024 * 1024, filePrefix = "yuzu-derby-pack") {
+          const srcPack = packObj || state;
+          const limit = Math.max(64 * 1024, Number(maxPartBytes) || 6 * 1024 * 1024);
+          const prefix = String(filePrefix || "yuzu-derby-pack");
           const items = [];
 
-          if (Array.isArray(state.customCharacters) && state.customCharacters.length > 0) {
-            items.push({ kind: "customCharacters", approxBytes: 1024 + state.customCharacters.length * 256, charId: null });
+          if (Array.isArray(srcPack.customCharacters) && srcPack.customCharacters.length > 0) {
+            items.push({ kind: "customCharacters", approxBytes: 1024 + srcPack.customCharacters.length * 256, charId: null });
           }
-          if (state.bgm) {
-            items.push({ kind: "bgm", approxBytes: estimateMetaBytes(state.bgm), charId: null });
+          if (srcPack.bgm) {
+            items.push({ kind: "bgm", approxBytes: estimateMetaBytes(srcPack.bgm), charId: null });
           }
 
-          for (const cid of Object.keys(state.chars || {})) {
-            const e = state.chars[cid];
+          for (const cid of Object.keys(srcPack.chars || {})) {
+            const e = srcPack.chars[cid];
             if (!e || typeof e !== "object") continue;
             const hasTitles = Array.isArray(e.bondTitles) && e.bondTitles.length >= 4;
             const hasLines = Array.isArray(e.touchLines) && e.touchLines.length > 0;
@@ -500,7 +595,7 @@
               index,
               total,
               approxBytes: b.approxBytes,
-              fileName: `yuzu-derby-pack-part${index}of${total}.json`,
+              fileName: `${prefix}-part${index}of${total}.json`,
               charIds,
               label: labelParts.join(" · "),
               spec: { items: b.items },
@@ -508,12 +603,17 @@
           });
         }
 
-        function exportPartBlob(partPlan, mimeType = "application/octet-stream") {
+        function planExportParts(maxPartBytes = 6 * 1024 * 1024) {
+          return planExportPartsFromPack(state, maxPartBytes, "yuzu-derby-pack");
+        }
+
+        function exportPartBlobFromPack(packObj, partPlan, mimeType = "application/octet-stream") {
+          const srcPack = packObj || state;
           const out = {
             schema: "yuzu-derby-pack-part-v1",
             partIndex: partPlan && partPlan.index ? partPlan.index : 1,
             partTotal: partPlan && partPlan.total ? partPlan.total : 1,
-            updatedAt: state.updatedAt || new Date().toISOString(),
+            updatedAt: srcPack.updatedAt || new Date().toISOString(),
             exportedAt: new Date().toISOString(),
             customCharacters: [],
             bgm: null,
@@ -522,13 +622,13 @@
           const items = (partPlan && partPlan.spec && Array.isArray(partPlan.spec.items)) ? partPlan.spec.items : [];
           for (const it of items) {
             if (it.kind === "customCharacters") {
-              out.customCharacters = Array.isArray(state.customCharacters)
-                ? state.customCharacters.map((c) => ({ ...c }))
+              out.customCharacters = Array.isArray(srcPack.customCharacters)
+                ? srcPack.customCharacters.map((c) => ({ ...c }))
                 : [];
             } else if (it.kind === "bgm") {
-              out.bgm = state.bgm ? cloneMetaShallow(state.bgm, true) : null;
-            } else if (it.charId && state.chars[it.charId]) {
-              const src = state.chars[it.charId];
+              out.bgm = srcPack.bgm ? cloneMetaShallow(srcPack.bgm, true) : null;
+            } else if (it.charId && srcPack.chars && srcPack.chars[it.charId]) {
+              const src = srcPack.chars[it.charId];
               if (!out.chars[it.charId]) out.chars[it.charId] = {};
               const dst = out.chars[it.charId];
               if (it.kind === "meta") {
@@ -548,6 +648,262 @@
             }
           }
           return objectToJsonBlob(out, mimeType);
+        }
+
+        function exportPartBlob(partPlan, mimeType = "application/octet-stream") {
+          return exportPartBlobFromPack(state, partPlan, mimeType);
+        }
+
+        function exportGivenPackBlob(packObj, mimeType = "application/octet-stream") {
+          return objectToJsonBlob(packObj || state, mimeType);
+        }
+
+        function detectWebpEncodeSupport() {
+          if (cachedWebpSupport !== null) return cachedWebpSupport;
+          if (typeof document === "undefined") {
+            cachedWebpSupport = false;
+            return false;
+          }
+          try {
+            const c = document.createElement("canvas");
+            c.width = 2;
+            c.height = 2;
+            const d = c.toDataURL("image/webp", 0.8);
+            cachedWebpSupport = typeof d === "string" && d.startsWith("data:image/webp");
+          } catch (_) {
+            cachedWebpSupport = false;
+          }
+          return cachedWebpSupport;
+        }
+
+        function reencodeImageDataUrl(dataUrl, maxSide, quality, sharedCanvas, canWebp) {
+          return new Promise((resolve) => {
+            if (!dataUrl || typeof Image === "undefined" || !sharedCanvas) {
+              resolve({ dataUrl, width: 0, height: 0, mime: "", changed: false });
+              return;
+            }
+            const img = new Image();
+            img.onload = () => {
+              const natW = img.naturalWidth || 0;
+              const natH = img.naturalHeight || 0;
+              if (!natW || !natH) {
+                releaseImg(img);
+                resolve({ dataUrl, width: natW, height: natH, mime: "", changed: false });
+                return;
+              }
+              const longest = Math.max(natW, natH);
+              const scale = longest > maxSide ? Math.min(1, maxSide / longest) : 1;
+              const tw = Math.max(1, Math.round(natW * scale));
+              const th = Math.max(1, Math.round(natH * scale));
+              let outUrl = "";
+              try {
+                sharedCanvas.width = tw;
+                sharedCanvas.height = th;
+                const ctx = sharedCanvas.getContext("2d");
+                if (ctx) {
+                  ctx.clearRect(0, 0, tw, th);
+                  ctx.drawImage(img, 0, 0, tw, th);
+                }
+                releaseImg(img);
+                const targetMime = canWebp ? "image/webp" : "image/png";
+                outUrl = sharedCanvas.toDataURL(targetMime, quality);
+              } catch (_) {
+                releaseImg(img);
+                outUrl = "";
+              } finally {
+                try {
+                  sharedCanvas.width = 1;
+                  sharedCanvas.height = 1;
+                } catch (_) {}
+              }
+              if (outUrl && outUrl.startsWith("data:image/") && outUrl.length < dataUrl.length) {
+                resolve({
+                  dataUrl: outUrl,
+                  width: tw,
+                  height: th,
+                  mime: outUrl.startsWith("data:image/webp") ? "image/webp" : "image/png",
+                  changed: true,
+                });
+              } else {
+                resolve({ dataUrl, width: natW, height: natH, mime: "", changed: false });
+              }
+            };
+            img.onerror = () => {
+              releaseImg(img);
+              resolve({ dataUrl, width: 0, height: 0, mime: "", changed: false });
+            };
+            img.src = dataUrl;
+          });
+        }
+
+        async function buildSlimPackAsync(options = {}) {
+          const portraitMaxSide = Number(options.portraitMaxSide) || 1024;
+          const chibiMaxSide = Number(options.chibiMaxSide) || 512;
+          const exprMaxSide = Number(options.exprMaxSide) || 512;
+          const quality = Number.isFinite(Number(options.quality)) ? Number(options.quality) : 0.86;
+          const onProgress = typeof options.onProgress === "function" ? options.onProgress : null;
+          const compressImageFn = typeof options.compressImageFn === "function" ? options.compressImageFn : null;
+          const yieldMs = options.yieldMs === undefined ? 16 : Math.max(0, Number(options.yieldMs) || 0);
+
+          // Free decoded media first to give mobile browsers maximum headroom
+          releaseDecodedMedia();
+
+          const charIds = Object.keys(state.chars || {});
+          let imageTotal = 0;
+          for (let i = 0; i < charIds.length; i++) {
+            const src = state.chars[charIds[i]];
+            if (!src || typeof src !== "object") continue;
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
+              if (src[k] && src[k].dataUrl && String(src[k].dataUrl).startsWith("data:image/")) {
+                imageTotal += 1;
+              }
+            }
+          }
+
+          const canWebp = compressImageFn ? false : detectWebpEncodeSupport();
+          let sharedCanvas = null;
+          if (!compressImageFn && typeof document !== "undefined") {
+            sharedCanvas = document.createElement("canvas");
+            sharedCanvas.width = 1;
+            sharedCanvas.height = 1;
+          }
+
+          const pack = {
+            schema: "yuzu-derby-pack-v1",
+            updatedAt: state.updatedAt || new Date().toISOString(),
+            exportedAt: new Date().toISOString(),
+            bgm: state.bgm ? cloneMetaShallow(state.bgm, true) : null,
+            customCharacters: Array.isArray(state.customCharacters)
+              ? state.customCharacters.map((c) => ({ ...c }))
+              : [],
+            chars: {},
+          };
+
+          let done = 0;
+          let compressedCount = 0;
+          let origImageBytes = 0;
+          let slimImageBytes = 0;
+          let totalOrigJsonBytes = (Array.isArray(state.customCharacters) && state.customCharacters.length > 0)
+            ? (1024 + state.customCharacters.length * 256)
+            : 0;
+          let totalSlimJsonBytes = totalOrigJsonBytes;
+          if (state.bgm) {
+            const bgmEst = estimateMetaBytes(state.bgm);
+            totalOrigJsonBytes += bgmEst;
+            totalSlimJsonBytes += bgmEst;
+          }
+
+          for (let i = 0; i < charIds.length; i++) {
+            const cid = charIds[i];
+            const src = state.chars[cid];
+            if (!src || typeof src !== "object") continue;
+            const dst = {};
+            const hasTitles = Array.isArray(src.bondTitles) && src.bondTitles.length >= 4;
+            const hasLines = Array.isArray(src.touchLines) && src.touchLines.length > 0;
+            if (hasTitles || hasLines) {
+              const metaEst = 256 + (hasTitles ? 256 : 0) + (hasLines ? src.touchLines.join("").length * 2 + 128 : 0);
+              totalOrigJsonBytes += metaEst;
+              totalSlimJsonBytes += metaEst;
+            }
+            dst.bondTitles = Array.isArray(src.bondTitles) ? src.bondTitles.slice() : null;
+            dst.touchLines = Array.isArray(src.touchLines) ? src.touchLines.slice() : null;
+            if (Array.isArray(src.altSprites)) {
+              dst.altSprites = src.altSprites.map((x) => cloneMetaShallow(x, true));
+            }
+            dst.voices = {};
+            for (const ch of VOICE_CHANNELS) {
+              const list = src.voices && Array.isArray(src.voices[ch]) ? src.voices[ch] : [];
+              dst.voices[ch] = list.map((v) => cloneMetaShallow(v, true));
+              for (let vi = 0; vi < list.length; vi++) {
+                if (list[vi]) {
+                  const vEst = estimateMetaBytes(list[vi]);
+                  totalOrigJsonBytes += vEst;
+                  totalSlimJsonBytes += vEst;
+                }
+              }
+            }
+
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
+              const meta = src[k];
+              if (!meta) {
+                dst[k] = null;
+                continue;
+              }
+              const origJsonEst = estimateMetaBytes(meta);
+              totalOrigJsonBytes += origJsonEst;
+              if (meta.dataUrl && String(meta.dataUrl).startsWith("data:image/")) {
+                const origBin = meta.dataUrl.length * 0.75;
+                origImageBytes += origBin;
+                const maxSide = k === "portrait"
+                  ? portraitMaxSide
+                  : (EXPR_SLOT_KEYS.includes(k) ? exprMaxSide : chibiMaxSide);
+                let res = null;
+                try {
+                  res = compressImageFn
+                    ? await compressImageFn(meta, { charId: cid, slot: k, maxSide, quality })
+                    : await reencodeImageDataUrl(meta.dataUrl, maxSide, quality, sharedCanvas, canWebp);
+                } catch (_) {
+                  res = null;
+                }
+                if (res && res.dataUrl && res.dataUrl.length < meta.dataUrl.length) {
+                  dst[k] = {
+                    ...meta,
+                    dataUrl: res.dataUrl,
+                    width: res.width || meta.width,
+                    height: res.height || meta.height,
+                    mime: res.mime || meta.mime,
+                  };
+                  compressedCount += 1;
+                  slimImageBytes += res.dataUrl.length * 0.75;
+                  totalSlimJsonBytes += estimateMetaBytes(dst[k]);
+                } else {
+                  dst[k] = cloneMetaShallow(meta, true);
+                  slimImageBytes += origBin;
+                  totalSlimJsonBytes += origJsonEst;
+                }
+                done += 1;
+                if (onProgress) {
+                  onProgress({
+                    done,
+                    total: imageTotal,
+                    charId: cid,
+                    charName: getCharShortLabel(cid),
+                    slot: k,
+                    origImageBytes,
+                    slimImageBytes,
+                  });
+                }
+                if (yieldMs > 0) {
+                  await new Promise((r) => setTimeout(r, yieldMs));
+                }
+              } else {
+                dst[k] = cloneMetaShallow(meta, true);
+                totalSlimJsonBytes += origJsonEst;
+              }
+            }
+            pack.chars[cid] = dst;
+          }
+
+          if (sharedCanvas) {
+            try {
+              sharedCanvas.width = 0;
+              sharedCanvas.height = 0;
+            } catch (_) {}
+            sharedCanvas = null;
+          }
+
+          return {
+            pack,
+            stats: {
+              imageTotal,
+              compressedCount,
+              origImageBytes,
+              slimImageBytes,
+              totalOrigJsonBytes,
+              totalSlimJsonBytes,
+              usedWebp: canWebp,
+            },
+          };
         }
 
         function exportPack(includeData = true) {
@@ -630,7 +986,10 @@
           let exprImageCount = 0;
           let oversizedImages = 0;
           let voiceCount = 0;
-          let totalBytes = 0;
+          let baseImageBytes = 0;
+          let exprImageBytes = 0;
+          let voiceBytes = 0;
+          let bgmBytes = 0;
           const baseImageSlots = ROSTER.length * 3;
           const exprImageSlots = ROSTER.length * EXPR_SLOT_KEYS.length;
           const totalImageSlots = ROSTER.length * ALL_IMAGE_SLOT_KEYS.length;
@@ -639,27 +998,30 @@
             if (!e) continue;
             for (const k of ALL_IMAGE_SLOT_KEYS) {
               if (e[k]) {
-                if (EXPR_SLOT_KEYS.includes(k)) exprImageCount += 1;
-                else baseImageCount += 1;
+                const sz = e[k].dataUrl ? e[k].dataUrl.length * 0.75 : (Number(e[k].sizeBytes) || 0);
+                if (EXPR_SLOT_KEYS.includes(k)) {
+                  exprImageCount += 1;
+                  exprImageBytes += sz;
+                } else {
+                  baseImageCount += 1;
+                  baseImageBytes += sz;
+                }
                 if ((e[k].width || 0) > 2048 || (e[k].height || 0) > 2048) oversizedImages += 1;
-                if (e[k].dataUrl) totalBytes += e[k].dataUrl.length * 0.75;
-                else totalBytes += Number(e[k].sizeBytes) || 0;
               }
             }
             if (e.voices) {
               for (const ch of VOICE_CHANNELS) {
                 for (const v of e.voices[ch] || []) {
                   voiceCount += 1;
-                  if (v.dataUrl) totalBytes += v.dataUrl.length * 0.75;
-                  else totalBytes += Number(v.sizeBytes) || 0;
+                  voiceBytes += v.dataUrl ? v.dataUrl.length * 0.75 : (Number(v.sizeBytes) || 0);
                 }
               }
             }
           }
           if (state.bgm) {
-            if (state.bgm.dataUrl) totalBytes += state.bgm.dataUrl.length * 0.75;
-            else totalBytes += Number(state.bgm.sizeBytes) || 0;
+            bgmBytes = state.bgm.dataUrl ? state.bgm.dataUrl.length * 0.75 : (Number(state.bgm.sizeBytes) || 0);
           }
+          const totalBytes = baseImageBytes + exprImageBytes + voiceBytes + bgmBytes;
           return {
             imageCount: baseImageCount + exprImageCount,
             baseImageCount,
@@ -671,6 +1033,10 @@
             voiceCount,
             hasBgm: !!state.bgm,
             customCharCount: (state.customCharacters || []).length,
+            baseImageMb: baseImageBytes / (1024 * 1024),
+            exprImageMb: exprImageBytes / (1024 * 1024),
+            voiceMb: voiceBytes / (1024 * 1024),
+            bgmMb: bgmBytes / (1024 * 1024),
             approxMb: totalBytes / (1024 * 1024),
           };
         }
@@ -689,8 +1055,14 @@
           clearAll,
           exportPack,
           exportPackBlob,
+          exportGivenPackBlob,
           planExportParts,
+          planExportPartsFromPack,
           exportPartBlob,
+          exportPartBlobFromPack,
+          buildSlimPackAsync,
+          releaseDecodedMedia,
+          hydrateMatchSprites,
           importPack,
           getStats,
           hydrateAllIntoRoster,

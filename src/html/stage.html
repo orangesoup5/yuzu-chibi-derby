@@ -325,16 +325,20 @@
             </div>
             <div class="ws-card">
               <div class="ws-card-title">📦 配装包导入与导出</div>
+              <div id="wsPackSizeWarn" class="ws-size-warn is-hidden"></div>
               <div class="ws-btn-col">
-                <button type="button" class="ws-action-btn primary" id="btnWsExportFull">📦 导出完整配装包 (JSON 含素材)</button>
-                <button type="button" class="ws-action-btn" id="btnWsExportSplit">🧩 手机安全分卷导出（每卷≤10MB，防网页错误）</button>
+                <button type="button" class="ws-action-btn" id="btnWsExportSlim">🗜 手机瘦身压缩导出（不改原缓存，大幅减体积）</button>
+                <button type="button" class="ws-action-btn" id="btnWsExportSplit">🧩 原画安全分卷导出（无损，每卷≤6MB）</button>
+                <button type="button" class="ws-action-btn primary" id="btnWsExportFull">📦 导出完整配装包（PC端 / &lt;80MB 适用）</button>
                 <button type="button" class="ws-action-btn" id="btnWsShareFull">📤 手机系统分享/存到文件（完整包）</button>
                 <button type="button" class="ws-action-btn" id="btnWsExportManifest">📋 仅导出清单元数据 (轻量 JSON)</button>
+                <button type="button" class="ws-action-btn is-hidden" id="btnWsFreeMem">🧹 释放导出临时内存</button>
                 <label class="ws-file-btn block" for="inpWsImportPack">📥 导入配装包 / 分卷 JSON（支持多选）</label>
                 <input type="file" id="inpWsImportPack" accept="application/json,.json" multiple class="is-hidden" />
                 <button type="button" class="ws-action-btn danger" id="btnWsClearAll">🗑 清空全部导入素材（连点2次确认）</button>
               </div>
               <div class="info-note" id="wsPackStatus" style="margin-top:8px;">就绪：素材通过浏览器 IndexedDB 本地持久化，刷新不丢失。</div>
+              <div id="wsSlimActionBar" class="ws-slim-bar is-hidden"></div>
               <div id="wsExportLinks" class="ws-export-links is-hidden"></div>
               <div id="wsSplitExportList" class="ws-split-list is-hidden"></div>
             </div>
