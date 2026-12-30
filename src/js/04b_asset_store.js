@@ -18,7 +18,7 @@
             updatedAt: new Date().toISOString(),
             bgm: null, // { id, label, mime, dataUrl }
             customCharacters: [], // extra slots added by author
-            chars: {}, // charId -> { chibi, slimeDiff, portrait, bondTitles, touchLines, voices: { tap:[], hazard:[], tick:[], win:[], touch:[] } }
+            chars: {}, // charId -> { chibi, slimeDiff, portrait, exprNormal, exprPanic, exprGoofy, exprSpeechless, bondTitles, touchLines, voices: { tap:[], hazard:[], tick:[], win:[], touch:[] } }
           };
         }
 
@@ -29,10 +29,17 @@
               chibi: null,
               slimeDiff: null,
               portrait: null,
+              exprNormal: null,
+              exprPanic: null,
+              exprGoofy: null,
+              exprSpeechless: null,
               bondTitles: null,
               touchLines: null,
               voices: { tap: [], hazard: [], tick: [], win: [], touch: [] },
             };
+          }
+          for (const k of EXPR_SLOT_KEYS) {
+            if (state.chars[id][k] === undefined) state.chars[id][k] = null;
           }
           if (!state.chars[id].voices) {
             state.chars[id].voices = { tap: [], hazard: [], tick: [], win: [], touch: [] };
@@ -134,6 +141,8 @@
               char.chibiDataUrl = null;
               char.slimeDiffDataUrl = null;
               char.portraitDataUrl = null;
+              char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
+              char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
               continue;
             }
             char.chibiDataUrl = resolveAssetSrc(entry.chibi);
@@ -142,6 +151,13 @@
             char.chibiSprite = char.chibiDataUrl ? createImgFromDataUrl(char.chibiDataUrl) : null;
             char.slimeDiffSprite = char.slimeDiffDataUrl ? createImgFromDataUrl(char.slimeDiffDataUrl) : null;
             char.portraitSprite = char.portraitDataUrl ? createImgFromDataUrl(char.portraitDataUrl) : null;
+            if (!char.exprSprites) char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
+            if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
+            for (const m of EXPR_SLOT_META) {
+              const src = resolveAssetSrc(entry[m.key]);
+              char.exprDataUrls[m.exprKey] = src;
+              char.exprSprites[m.exprKey] = src ? createImgFromDataUrl(src) : null;
+            }
             if (Array.isArray(entry.bondTitles) && entry.bondTitles.length >= 4) {
               char.bondTitles = entry.bondTitles.slice(0, 4);
             }
@@ -170,7 +186,7 @@
             const src = defaults.chars[cid];
             if (!src || typeof src !== "object") continue;
             const dst = ensureCharEntry(cid);
-            for (const k of ["chibi", "slimeDiff", "portrait"]) {
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
               if (!dst[k] && src[k]) dst[k] = src[k];
             }
             if (!dst.bondTitles && Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) {
@@ -211,7 +227,7 @@
         }
 
         async function setCharImage(charId, slotName, meta) {
-          if (!["chibi", "slimeDiff", "portrait"].includes(slotName)) return false;
+          if (!ALL_IMAGE_SLOT_KEYS.includes(slotName)) return false;
           const entry = ensureCharEntry(charId);
           entry[slotName] = meta || null;
           hydrateAllIntoRoster();
@@ -300,7 +316,7 @@
             if (out.bgm) out.bgm = { ...out.bgm, dataUrl: undefined, hasData: !!state.bgm.dataUrl };
             for (const cid of Object.keys(out.chars || {})) {
               const e = out.chars[cid];
-              for (const k of ["chibi", "slimeDiff", "portrait"]) {
+              for (const k of ALL_IMAGE_SLOT_KEYS) {
                 if (e[k]) e[k] = { ...e[k], dataUrl: undefined, hasData: true };
               }
               if (e.voices) {
@@ -346,17 +362,21 @@
         }
 
         function getStats() {
-          let imageCount = 0;
+          let baseImageCount = 0;
+          let exprImageCount = 0;
           let oversizedImages = 0;
           let voiceCount = 0;
           let totalBytes = 0;
-          const totalImageSlots = ROSTER.length * 3;
+          const baseImageSlots = ROSTER.length * 3;
+          const exprImageSlots = ROSTER.length * EXPR_SLOT_KEYS.length;
+          const totalImageSlots = ROSTER.length * ALL_IMAGE_SLOT_KEYS.length;
           for (const cid of Object.keys(state.chars || {})) {
             const e = state.chars[cid];
             if (!e) continue;
-            for (const k of ["chibi", "slimeDiff", "portrait"]) {
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
               if (e[k]) {
-                imageCount += 1;
+                if (EXPR_SLOT_KEYS.includes(k)) exprImageCount += 1;
+                else baseImageCount += 1;
                 if ((e[k].width || 0) > 2048 || (e[k].height || 0) > 2048) oversizedImages += 1;
                 if (e[k].dataUrl) totalBytes += e[k].dataUrl.length * 0.75;
                 else totalBytes += Number(e[k].sizeBytes) || 0;
@@ -377,7 +397,11 @@
             else totalBytes += Number(state.bgm.sizeBytes) || 0;
           }
           return {
-            imageCount,
+            imageCount: baseImageCount + exprImageCount,
+            baseImageCount,
+            baseImageSlots,
+            exprImageCount,
+            exprImageSlots,
             totalImageSlots,
             oversizedImages,
             voiceCount,

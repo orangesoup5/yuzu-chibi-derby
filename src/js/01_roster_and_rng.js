@@ -30,6 +30,15 @@
 
       const DEFAULT_BOND_TITLES = ["初见推", "心有灵犀", "命定羁绊", "首席单推王"];
 
+      const EXPR_SLOT_KEYS = ["exprNormal", "exprPanic", "exprGoofy", "exprSpeechless"];
+      const EXPR_SLOT_META = [
+        { key: "exprNormal",     exprKey: "normal",     label: "常态" },
+        { key: "exprPanic",      exprKey: "panic",      label: "慌张" },
+        { key: "exprGoofy",      exprKey: "goofy",      label: "搞怪" },
+        { key: "exprSpeechless", exprKey: "speechless", label: "不语" },
+      ];
+      const ALL_IMAGE_SLOT_KEYS = ["chibi", "slimeDiff", "portrait", ...EXPR_SLOT_KEYS];
+
       const DEFAULT_CHAR_FLAVOR = {
         yoshino:  { bondTitles: ["神社初遇", "巫女知音", "神乐挚友", "穗织守护星"], touchLines: ["Ciallo～今天也要一起加油哦！", "唔…突然摸头会害羞啦。", "穗织的樱花今天开得真好呢。"] },
         mako:     { bondTitles: ["护卫新友", "并肩忍者", "心意相通", "常陆影之绊"], touchLines: ["在、在工作呢，别突然戳我啦！", "只要是你的委托，我都会完成。", "跑累了的话，来颗饭团补充体力吧？"] },
@@ -94,6 +103,18 @@
           chibiDataUrl: spec.chibiDataUrl || null,
           slimeDiffDataUrl: spec.slimeDiffDataUrl || null,
           portraitDataUrl: spec.portraitDataUrl || null,
+          exprSprites: {
+            normal: (spec.exprSprites && spec.exprSprites.normal) || null,
+            panic: (spec.exprSprites && spec.exprSprites.panic) || null,
+            goofy: (spec.exprSprites && spec.exprSprites.goofy) || null,
+            speechless: (spec.exprSprites && spec.exprSprites.speechless) || null,
+          },
+          exprDataUrls: {
+            normal: (spec.exprDataUrls && spec.exprDataUrls.normal) || null,
+            panic: (spec.exprDataUrls && spec.exprDataUrls.panic) || null,
+            goofy: (spec.exprDataUrls && spec.exprDataUrls.goofy) || null,
+            speechless: (spec.exprDataUrls && spec.exprDataUrls.speechless) || null,
+          },
           bondTitles: Array.isArray(spec.bondTitles) && spec.bondTitles.length >= 4
             ? spec.bondTitles.slice(0, 4)
             : defaultTitles.slice(),

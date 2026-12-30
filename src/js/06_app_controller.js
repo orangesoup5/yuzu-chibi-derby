@@ -828,8 +828,13 @@
           { key: "slimeDiff", label: "史莱姆差分", data: entry.slimeDiff },
           { key: "portrait", label: "正常合规立绘", data: entry.portrait },
         ];
+        const exprSlots = EXPR_SLOT_META.map((m) => ({
+          key: m.key,
+          label: m.label,
+          data: entry[m.key] || null,
+        }));
 
-        const imgHtml = imgSlots.map((s) => {
+        const renderImgSlotCard = (s) => {
           const warn = s.data && (s.data.width > 2048 || s.data.height > 2048);
           const meta = s.data ? `${s.data.width || "?"}×${s.data.height || "?"}${warn ? " ⚠超2048" : ""}` : "未导入";
           return `<div class="ws-img-slot">
@@ -842,7 +847,9 @@
               ${s.data ? `<button type="button" class="ws-del-btn" data-clear-img="${s.key}">删</button>` : ""}
             </div>
           </div>`;
-        }).join("");
+        };
+        const imgHtml = imgSlots.map(renderImgSlotCard).join("");
+        const exprHtml = exprSlots.map(renderImgSlotCard).join("");
 
         const voiceBlocksHtml = VOICE_CHANNELS.map((ch) => {
           const clips = (entry.voices && entry.voices[ch]) || [];
@@ -869,6 +876,11 @@
           <div class="ws-card">
             <div class="ws-card-title">🖼 图片贴图槽（${escHtml(char.name)}）</div>
             <div class="ws-img-slots">${imgHtml}</div>
+          </div>
+          <div class="ws-card">
+            <div class="ws-card-title">🎭 四表情贴图槽（${escHtml(char.name)}）</div>
+            <div class="info-note" style="margin-bottom:6px;">常态 / 慌张 / 搞怪 / 不语 · 仅开放导入导出通道，暂不绑定触发条件</div>
+            <div class="ws-img-slots cols-2">${exprHtml}</div>
           </div>
           <div class="ws-card">
             <div class="ws-card-title">🎤 五路语音槽（支持多文件同时导入）</div>
@@ -1005,7 +1017,8 @@
         if (!list) return;
         const st = AssetStore.getStats();
         list.innerHTML = `
-          <div class="mini-row"><span>已导入图片贴图</span><span>${st.imageCount} / ${st.totalImageSlots}${st.oversizedImages > 0 ? `（⚠${st.oversizedImages}张超2048px）` : ""}</span></div>
+          <div class="mini-row"><span>基础图片贴图</span><span>${st.baseImageCount} / ${st.baseImageSlots}</span></div>
+          <div class="mini-row"><span>四表情贴图</span><span>${st.exprImageCount} / ${st.exprImageSlots}${st.oversizedImages > 0 ? `（⚠${st.oversizedImages}张超2048px）` : ""}</span></div>
           <div class="mini-row"><span>已导入语音片段</span><span>${st.voiceCount} 条（M4 将合进 &le;15 MP3）</span></div>
           <div class="mini-row"><span>自定义 BGM</span><span>${st.hasBgm ? "已导入" : "内置占位"}</span></div>
           <div class="mini-row"><span>扩展角色槽</span><span>+${st.customCharCount} 位（总 ${ROSTER.length}）</span></div>
@@ -1303,9 +1316,11 @@
             const st = await AssetStore.importPack(parsed);
             syncHudUI();
             renderWorkshopPackPane();
-            el("wsPackStatus").textContent = `✅ 导入成功：${st.imageCount} 张图、${st.voiceCount} 条语音！`;
+            el("wsPackStatus").textContent = `✅ 导入成功：${st.baseImageCount} 张基础图、${st.exprImageCount} 张表情图、${st.voiceCount} 条语音！`;
           } catch (err) {
             el("wsPackStatus").textContent = `❌ 导入失败：${err.message}`;
+          } finally {
+            ev.target.value = "";
           }
         });
         el("btnWsClearAll")?.addEventListener("click", async () => {
@@ -1405,6 +1420,9 @@
         WORK_META,
         HAZARD_TYPES,
         VOICE_CHANNELS,
+        EXPR_SLOT_KEYS,
+        EXPR_SLOT_META,
+        ALL_IMAGE_SLOT_KEYS,
         FIXED_DT,
         TRACK_THEMES,
         TRACK_STYLES,

@@ -1513,6 +1513,10 @@ body {
   gap: 6px;
 }
 
+.ws-img-slots.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .ws-img-slot {
   border: 1px dashed #cbd5e1;
   border-radius: 11px;
@@ -2148,6 +2152,15 @@ body {
 
       const DEFAULT_BOND_TITLES = ["初见推", "心有灵犀", "命定羁绊", "首席单推王"];
 
+      const EXPR_SLOT_KEYS = ["exprNormal", "exprPanic", "exprGoofy", "exprSpeechless"];
+      const EXPR_SLOT_META = [
+        { key: "exprNormal",     exprKey: "normal",     label: "常态" },
+        { key: "exprPanic",      exprKey: "panic",      label: "慌张" },
+        { key: "exprGoofy",      exprKey: "goofy",      label: "搞怪" },
+        { key: "exprSpeechless", exprKey: "speechless", label: "不语" },
+      ];
+      const ALL_IMAGE_SLOT_KEYS = ["chibi", "slimeDiff", "portrait", ...EXPR_SLOT_KEYS];
+
       const DEFAULT_CHAR_FLAVOR = {
         yoshino:  { bondTitles: ["神社初遇", "巫女知音", "神乐挚友", "穗织守护星"], touchLines: ["Ciallo～今天也要一起加油哦！", "唔…突然摸头会害羞啦。", "穗织的樱花今天开得真好呢。"] },
         mako:     { bondTitles: ["护卫新友", "并肩忍者", "心意相通", "常陆影之绊"], touchLines: ["在、在工作呢，别突然戳我啦！", "只要是你的委托，我都会完成。", "跑累了的话，来颗饭团补充体力吧？"] },
@@ -2212,6 +2225,18 @@ body {
           chibiDataUrl: spec.chibiDataUrl || null,
           slimeDiffDataUrl: spec.slimeDiffDataUrl || null,
           portraitDataUrl: spec.portraitDataUrl || null,
+          exprSprites: {
+            normal: (spec.exprSprites && spec.exprSprites.normal) || null,
+            panic: (spec.exprSprites && spec.exprSprites.panic) || null,
+            goofy: (spec.exprSprites && spec.exprSprites.goofy) || null,
+            speechless: (spec.exprSprites && spec.exprSprites.speechless) || null,
+          },
+          exprDataUrls: {
+            normal: (spec.exprDataUrls && spec.exprDataUrls.normal) || null,
+            panic: (spec.exprDataUrls && spec.exprDataUrls.panic) || null,
+            goofy: (spec.exprDataUrls && spec.exprDataUrls.goofy) || null,
+            speechless: (spec.exprDataUrls && spec.exprDataUrls.speechless) || null,
+          },
           bondTitles: Array.isArray(spec.bondTitles) && spec.bondTitles.length >= 4
             ? spec.bondTitles.slice(0, 4)
             : defaultTitles.slice(),
@@ -4405,7 +4430,7 @@ body {
             updatedAt: new Date().toISOString(),
             bgm: null, // { id, label, mime, dataUrl }
             customCharacters: [], // extra slots added by author
-            chars: {}, // charId -> { chibi, slimeDiff, portrait, bondTitles, touchLines, voices: { tap:[], hazard:[], tick:[], win:[], touch:[] } }
+            chars: {}, // charId -> { chibi, slimeDiff, portrait, exprNormal, exprPanic, exprGoofy, exprSpeechless, bondTitles, touchLines, voices: { tap:[], hazard:[], tick:[], win:[], touch:[] } }
           };
         }
 
@@ -4416,10 +4441,17 @@ body {
               chibi: null,
               slimeDiff: null,
               portrait: null,
+              exprNormal: null,
+              exprPanic: null,
+              exprGoofy: null,
+              exprSpeechless: null,
               bondTitles: null,
               touchLines: null,
               voices: { tap: [], hazard: [], tick: [], win: [], touch: [] },
             };
+          }
+          for (const k of EXPR_SLOT_KEYS) {
+            if (state.chars[id][k] === undefined) state.chars[id][k] = null;
           }
           if (!state.chars[id].voices) {
             state.chars[id].voices = { tap: [], hazard: [], tick: [], win: [], touch: [] };
@@ -4521,6 +4553,8 @@ body {
               char.chibiDataUrl = null;
               char.slimeDiffDataUrl = null;
               char.portraitDataUrl = null;
+              char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
+              char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
               continue;
             }
             char.chibiDataUrl = resolveAssetSrc(entry.chibi);
@@ -4529,6 +4563,13 @@ body {
             char.chibiSprite = char.chibiDataUrl ? createImgFromDataUrl(char.chibiDataUrl) : null;
             char.slimeDiffSprite = char.slimeDiffDataUrl ? createImgFromDataUrl(char.slimeDiffDataUrl) : null;
             char.portraitSprite = char.portraitDataUrl ? createImgFromDataUrl(char.portraitDataUrl) : null;
+            if (!char.exprSprites) char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
+            if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
+            for (const m of EXPR_SLOT_META) {
+              const src = resolveAssetSrc(entry[m.key]);
+              char.exprDataUrls[m.exprKey] = src;
+              char.exprSprites[m.exprKey] = src ? createImgFromDataUrl(src) : null;
+            }
             if (Array.isArray(entry.bondTitles) && entry.bondTitles.length >= 4) {
               char.bondTitles = entry.bondTitles.slice(0, 4);
             }
@@ -4557,7 +4598,7 @@ body {
             const src = defaults.chars[cid];
             if (!src || typeof src !== "object") continue;
             const dst = ensureCharEntry(cid);
-            for (const k of ["chibi", "slimeDiff", "portrait"]) {
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
               if (!dst[k] && src[k]) dst[k] = src[k];
             }
             if (!dst.bondTitles && Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) {
@@ -4598,7 +4639,7 @@ body {
         }
 
         async function setCharImage(charId, slotName, meta) {
-          if (!["chibi", "slimeDiff", "portrait"].includes(slotName)) return false;
+          if (!ALL_IMAGE_SLOT_KEYS.includes(slotName)) return false;
           const entry = ensureCharEntry(charId);
           entry[slotName] = meta || null;
           hydrateAllIntoRoster();
@@ -4687,7 +4728,7 @@ body {
             if (out.bgm) out.bgm = { ...out.bgm, dataUrl: undefined, hasData: !!state.bgm.dataUrl };
             for (const cid of Object.keys(out.chars || {})) {
               const e = out.chars[cid];
-              for (const k of ["chibi", "slimeDiff", "portrait"]) {
+              for (const k of ALL_IMAGE_SLOT_KEYS) {
                 if (e[k]) e[k] = { ...e[k], dataUrl: undefined, hasData: true };
               }
               if (e.voices) {
@@ -4733,17 +4774,21 @@ body {
         }
 
         function getStats() {
-          let imageCount = 0;
+          let baseImageCount = 0;
+          let exprImageCount = 0;
           let oversizedImages = 0;
           let voiceCount = 0;
           let totalBytes = 0;
-          const totalImageSlots = ROSTER.length * 3;
+          const baseImageSlots = ROSTER.length * 3;
+          const exprImageSlots = ROSTER.length * EXPR_SLOT_KEYS.length;
+          const totalImageSlots = ROSTER.length * ALL_IMAGE_SLOT_KEYS.length;
           for (const cid of Object.keys(state.chars || {})) {
             const e = state.chars[cid];
             if (!e) continue;
-            for (const k of ["chibi", "slimeDiff", "portrait"]) {
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
               if (e[k]) {
-                imageCount += 1;
+                if (EXPR_SLOT_KEYS.includes(k)) exprImageCount += 1;
+                else baseImageCount += 1;
                 if ((e[k].width || 0) > 2048 || (e[k].height || 0) > 2048) oversizedImages += 1;
                 if (e[k].dataUrl) totalBytes += e[k].dataUrl.length * 0.75;
                 else totalBytes += Number(e[k].sizeBytes) || 0;
@@ -4764,7 +4809,11 @@ body {
             else totalBytes += Number(state.bgm.sizeBytes) || 0;
           }
           return {
-            imageCount,
+            imageCount: baseImageCount + exprImageCount,
+            baseImageCount,
+            baseImageSlots,
+            exprImageCount,
+            exprImageSlots,
             totalImageSlots,
             oversizedImages,
             voiceCount,
@@ -6886,8 +6935,13 @@ body {
           { key: "slimeDiff", label: "史莱姆差分", data: entry.slimeDiff },
           { key: "portrait", label: "正常合规立绘", data: entry.portrait },
         ];
+        const exprSlots = EXPR_SLOT_META.map((m) => ({
+          key: m.key,
+          label: m.label,
+          data: entry[m.key] || null,
+        }));
 
-        const imgHtml = imgSlots.map((s) => {
+        const renderImgSlotCard = (s) => {
           const warn = s.data && (s.data.width > 2048 || s.data.height > 2048);
           const meta = s.data ? `${s.data.width || "?"}×${s.data.height || "?"}${warn ? " ⚠超2048" : ""}` : "未导入";
           return `<div class="ws-img-slot">
@@ -6900,7 +6954,9 @@ body {
               ${s.data ? `<button type="button" class="ws-del-btn" data-clear-img="${s.key}">删</button>` : ""}
             </div>
           </div>`;
-        }).join("");
+        };
+        const imgHtml = imgSlots.map(renderImgSlotCard).join("");
+        const exprHtml = exprSlots.map(renderImgSlotCard).join("");
 
         const voiceBlocksHtml = VOICE_CHANNELS.map((ch) => {
           const clips = (entry.voices && entry.voices[ch]) || [];
@@ -6927,6 +6983,11 @@ body {
           <div class="ws-card">
             <div class="ws-card-title">🖼 图片贴图槽（${escHtml(char.name)}）</div>
             <div class="ws-img-slots">${imgHtml}</div>
+          </div>
+          <div class="ws-card">
+            <div class="ws-card-title">🎭 四表情贴图槽（${escHtml(char.name)}）</div>
+            <div class="info-note" style="margin-bottom:6px;">常态 / 慌张 / 搞怪 / 不语 · 仅开放导入导出通道，暂不绑定触发条件</div>
+            <div class="ws-img-slots cols-2">${exprHtml}</div>
           </div>
           <div class="ws-card">
             <div class="ws-card-title">🎤 五路语音槽（支持多文件同时导入）</div>
@@ -7063,7 +7124,8 @@ body {
         if (!list) return;
         const st = AssetStore.getStats();
         list.innerHTML = `
-          <div class="mini-row"><span>已导入图片贴图</span><span>${st.imageCount} / ${st.totalImageSlots}${st.oversizedImages > 0 ? `（⚠${st.oversizedImages}张超2048px）` : ""}</span></div>
+          <div class="mini-row"><span>基础图片贴图</span><span>${st.baseImageCount} / ${st.baseImageSlots}</span></div>
+          <div class="mini-row"><span>四表情贴图</span><span>${st.exprImageCount} / ${st.exprImageSlots}${st.oversizedImages > 0 ? `（⚠${st.oversizedImages}张超2048px）` : ""}</span></div>
           <div class="mini-row"><span>已导入语音片段</span><span>${st.voiceCount} 条（M4 将合进 &le;15 MP3）</span></div>
           <div class="mini-row"><span>自定义 BGM</span><span>${st.hasBgm ? "已导入" : "内置占位"}</span></div>
           <div class="mini-row"><span>扩展角色槽</span><span>+${st.customCharCount} 位（总 ${ROSTER.length}）</span></div>
@@ -7361,9 +7423,11 @@ body {
             const st = await AssetStore.importPack(parsed);
             syncHudUI();
             renderWorkshopPackPane();
-            el("wsPackStatus").textContent = `✅ 导入成功：${st.imageCount} 张图、${st.voiceCount} 条语音！`;
+            el("wsPackStatus").textContent = `✅ 导入成功：${st.baseImageCount} 张基础图、${st.exprImageCount} 张表情图、${st.voiceCount} 条语音！`;
           } catch (err) {
             el("wsPackStatus").textContent = `❌ 导入失败：${err.message}`;
+          } finally {
+            ev.target.value = "";
           }
         });
         el("btnWsClearAll")?.addEventListener("click", async () => {
@@ -7463,6 +7527,9 @@ body {
         WORK_META,
         HAZARD_TYPES,
         VOICE_CHANNELS,
+        EXPR_SLOT_KEYS,
+        EXPR_SLOT_META,
+        ALL_IMAGE_SLOT_KEYS,
         FIXED_DT,
         TRACK_THEMES,
         TRACK_STYLES,

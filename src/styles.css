@@ -1505,6 +1505,10 @@ body {
   gap: 6px;
 }
 
+.ws-img-slots.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .ws-img-slot {
   border: 1px dashed #cbd5e1;
   border-radius: 11px;
