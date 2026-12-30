@@ -1,0 +1,341 @@
+  <div class="app-shell">
+    <!-- 顶部胶囊切换栏（禁用底部 TabBar，对齐兴趣卡落地页规范） -->
+    <nav class="top-capsule-bar" aria-label="功能切换">
+      <button type="button" class="capsule-btn active" id="tabBtnRace">🏁 赛马</button>
+      <button type="button" class="capsule-btn" id="tabBtnCollect">💝 收集 0/17</button>
+      <button type="button" class="capsule-btn" id="tabBtnRank">🏆 榜单</button>
+      <button type="button" class="capsule-btn" id="tabBtnWorkshop">🎨 配装</button>
+    </nav>
+
+    <!-- 顶部状态与赛前/赛中控制栏 -->
+    <header class="hud-bar">
+      <div class="hud-row">
+        <div class="badge-group">
+          <span class="hud-badge" id="badgeMatchNo">第 1 局</span>
+          <span class="hud-badge seed" id="badgeSeed">🎲 #000000</span>
+          <button type="button" class="hud-badge track track-btn" id="badgeTrackName" title="点击切换18条赛道">🗺 穗织十景大乱斗 · 整蛊</button>
+        </div>
+        <button type="button" class="hud-action-btn audio-btn" id="btnAudioMute" title="切换静音">🔊</button>
+        <button type="button" class="hud-action-btn speed-btn is-hidden" id="btnSpeedToggle" hidden>⏩ 1x</button>
+      </div>
+      <div class="hud-row">
+        <button type="button" class="hud-action-btn oshi-btn" id="btnPickOshiHud">💖 我推：丛雨 · 初见吾主</button>
+        <button type="button" class="hud-action-btn cam-btn" id="btnCamMode">🎥 导播：智能</button>
+      </div>
+    </header>
+
+    <!-- 主舞台 -->
+    <main class="stage-wrap" id="stageWrap">
+      <canvas id="derbyCanvas" width="720" height="1280"></canvas>
+
+      <div class="stage-tip-pill" id="stageTipPill">点选手萌跳互动 · 点肥皂泡提前戳破</div>
+      <div class="director-badge is-hidden" id="directorBadge">🎬 智能导播</div>
+
+      <aside class="live-rank-strip" id="liveRankStrip" aria-label="实时名次">
+        <div class="rank-strip-title">实时名次 · 7人</div>
+        <div class="rank-strip-body">
+          <div class="mini-track-rail" aria-hidden="true">
+            <span class="rail-flag rail-flag-top">起</span>
+            <div class="mini-track-dots" id="miniTrackDots"></div>
+            <span class="rail-flag rail-flag-bot">终</span>
+          </div>
+          <div class="rank-pool" id="liveRankList"></div>
+        </div>
+      </aside>
+
+      <div class="progress-pill is-hidden" id="progressPill">0.0s · 0/7 完赛</div>
+
+      <!-- 赛前操作条 -->
+      <div class="pre-match-bar" id="preMatchBar">
+        <div class="pre-match-subrow">
+          <button type="button" class="btn-secondary" id="btnPreOshi">🎯 换我推</button>
+          <button type="button" class="btn-secondary" id="btnPickTrack">🗺 赛道18</button>
+          <button type="button" class="btn-secondary" id="btnRandomTrack">🔀 随机图</button>
+          <button type="button" class="btn-secondary" id="btnRerollSeed">🎲 换人</button>
+        </div>
+        <button type="button" class="btn-primary" id="btnStartRace">🚀 发枪开赛（我推 + 随机6人）</button>
+      </div>
+    </main>
+
+    <!-- 18 赛道选择弹窗 -->
+    <div class="modal-backdrop is-hidden" id="trackModal" role="dialog" aria-modal="true" aria-label="选择赛道">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title">🗺 十八条主题长赛道</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseTrackModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="collection-summary">
+            <span id="trackSummaryText">共 18 条长赛道（6大主题 × 3流派）</span>
+          </div>
+          <div class="filter-row" id="trackFilterRow">
+            <button type="button" class="filter-chip active" data-theme="all">全部</button>
+            <button type="button" class="filter-chip" data-theme="sakura">穗织樱庭</button>
+            <button type="button" class="filter-chip" data-theme="shrine">神域枫溪</button>
+            <button type="button" class="filter-chip" data-theme="witch">星夜魔宴</button>
+            <button type="button" class="filter-chip" data-theme="cafe">焦糖甜点屋</button>
+            <button type="button" class="filter-chip" data-theme="sky">云端天使殿</button>
+            <button type="button" class="filter-chip" data-theme="neon">仲夏祭花火</button>
+          </div>
+          <div class="track-grid" id="trackGrid"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" id="btnTrackModalRandom">🔀 随机抽一条开跑</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 赛前自由重选我推弹窗 -->
+    <div class="modal-backdrop is-hidden" id="oshiModal" role="dialog" aria-modal="true" aria-label="选择本局我推">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title">💖 赛前自由重选我推</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseOshiModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="collection-summary">
+            <span id="oshiCollectText">👑 全收集进度：0 / 17</span>
+            <span id="oshiSlotCountText">已注册 17 槽</span>
+          </div>
+          <div class="filter-row" id="oshiFilterRow">
+            <button type="button" class="filter-chip active" data-work="all">全部</button>
+            <button type="button" class="filter-chip" data-work="senren">千恋＊万花</button>
+            <button type="button" class="filter-chip" data-work="sabbat">魔女的夜宴</button>
+            <button type="button" class="filter-chip" data-work="tenshi">天使☆嚣嚣</button>
+          </div>
+          <div class="oshi-grid" id="oshiGrid"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" id="btnConfirmOshi">确认出战我推</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 赛后结算弹窗 -->
+    <div class="modal-backdrop is-hidden" id="resultModal" role="dialog" aria-modal="true" aria-label="本局结算">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title" id="resultModalTitle">🏁 本局完赛（7/7 全员无伤冲线）</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseResultModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="result-banner" id="resultBanner">
+            <div class="result-banner-main" id="resultBannerMain">冠军揭晓</div>
+            <div class="result-banner-sub" id="resultBannerSub">全员无伤快乐完赛</div>
+          </div>
+          <div class="bond-promo-banner is-hidden" id="bondPromoBanner"></div>
+          <div class="result-list" id="resultList"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="btnResultChangeOshi">🔄 重选我推</button>
+          <button type="button" class="btn-secondary" id="btnResultRandomTrack">🔀 换赛道</button>
+          <button type="button" class="btn-primary" id="btnResultNextRace">🏁 再来一局</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- M3: 全角色全收集 & 3③正常立绘摸摸私房语音盒 & 3⑤羁绊头衔 -->
+    <div class="modal-backdrop is-hidden" id="collectModal" role="dialog" aria-modal="true" aria-label="全角色全收集">
+      <div class="modal-card modal-tall">
+        <div class="modal-header">
+          <h3 class="modal-title" id="collectModalTitle">💝 全收集图鉴 · 私房语音盒</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseCollectModal">×</button>
+        </div>
+        <div class="modal-body" id="collectModalBody">
+          <div id="collectGridView">
+            <div class="collection-summary-col">
+              <div class="summary-top-line">
+                <span id="collectSummaryMain">全收集进度：0 / 17</span>
+                <span id="collectSummarySub">累计摸摸 0 次</span>
+              </div>
+              <div class="progress-bar-track"><div class="progress-bar-fill" id="collectProgressFill"></div></div>
+            </div>
+            <div class="filter-row" id="collectFilterRow">
+              <button type="button" class="filter-chip active" data-filter="all">全部</button>
+              <button type="button" class="filter-chip" data-filter="senren">千恋</button>
+              <button type="button" class="filter-chip" data-filter="sabbat">魔女</button>
+              <button type="button" class="filter-chip" data-filter="tenshi">天使</button>
+              <button type="button" class="filter-chip" data-filter="unlocked">已点亮</button>
+              <button type="button" class="filter-chip" data-filter="locked">未点亮</button>
+            </div>
+            <div class="collect-card-grid" id="collectCardGrid"></div>
+          </div>
+
+          <div id="touchBoxView" class="is-hidden">
+            <button type="button" class="back-link-btn" id="btnBackToCollectGrid">← 返回全收集图鉴</button>
+            <div id="touchBoxContent"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="btnCollectCloseFooter">返回赛马场</button>
+          <button type="button" class="btn-primary is-hidden" id="btnTouchSetOshi">💖 设为本局我推</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- M3: 双排行榜本地预览 UI（①角色人气榜 + ②个人夺冠榜 总/日/周/月） -->
+    <div class="modal-backdrop is-hidden" id="rankModal" role="dialog" aria-modal="true" aria-label="双排行榜">
+      <div class="modal-card modal-tall">
+        <div class="modal-header">
+          <h3 class="modal-title">🏆 双排行榜（本地预览）</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseRankModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="subtab-bar" id="rankSubTabBar">
+            <button type="button" class="subtab-btn active" data-rank-tab="char">① 角色人气榜</button>
+            <button type="button" class="subtab-btn" data-rank-tab="player">② 个人夺冠榜</button>
+          </div>
+
+          <div id="rankCharPane">
+            <div class="filter-row" id="rankWorkFilterRow">
+              <button type="button" class="filter-chip active" data-work="all">全部</button>
+              <button type="button" class="filter-chip" data-work="senren">千恋＊万花</button>
+              <button type="button" class="filter-chip" data-work="sabbat">魔女的夜宴</button>
+              <button type="button" class="filter-chip" data-work="tenshi">天使☆嚣嚣</button>
+            </div>
+            <div class="rank-list-rich" id="rankCharList"></div>
+          </div>
+
+          <div id="rankPlayerPane" class="is-hidden">
+            <div class="period-bar" id="rankPeriodBar">
+              <button type="button" class="period-chip active" data-period="total">总榜</button>
+              <button type="button" class="period-chip" data-period="daily">日榜</button>
+              <button type="button" class="period-chip" data-period="weekly">周榜</button>
+              <button type="button" class="period-chip" data-period="monthly">月榜</button>
+            </div>
+            <div class="compliance-note">
+              <span>🔒 合规说明：</span>当前为本地存档预览；M5 接入抖音免费云数据库后展示全服排行，仅使用平台授权昵称头像，<strong>严禁手填</strong>。
+            </div>
+            <div id="rankMyCard"></div>
+            <div class="mock-toggle-row">
+              <label class="mock-toggle-label" for="chkShowMockRanks">
+                <input type="checkbox" id="chkShowMockRanks" checked />
+                <span>显示演示占位玩家（用于检验云榜排版）</span>
+              </label>
+            </div>
+            <div class="rank-list-rich" id="rankPlayerList"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" id="btnCloseRankFooter">返回赛马场</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- M3: 作者专用可视化素材导入/导出配装抽屉（M4 封包上抖音前自动移除） -->
+    <div class="drawer-backdrop is-hidden" id="workshopDrawer" role="dialog" aria-modal="true" aria-label="作者素材配装抽屉">
+      <div class="drawer-sheet">
+        <div class="modal-header workshop-header">
+          <div>
+            <h3 class="modal-title">🎨 作者配装工作台</h3>
+            <div class="workshop-subtitle">作者专用 · M4 封包前将自动打包并移除本入口</div>
+          </div>
+          <button type="button" class="modal-close-btn" id="btnCloseWorkshop">×</button>
+        </div>
+        <div class="subtab-bar workshop-tabs" id="workshopTabBar">
+          <button type="button" class="subtab-btn active" data-ws-tab="assets">角色素材</button>
+          <button type="button" class="subtab-btn" data-ws-tab="audio">BGM与混音</button>
+          <button type="button" class="subtab-btn" data-ws-tab="pack">导入导出</button>
+        </div>
+        <div class="modal-body" id="workshopBody">
+          <!-- Tab 1: Character Assets -->
+          <div id="wsPaneAssets">
+            <div class="ws-char-bar">
+              <label for="wsCharSelect" class="ws-label">当前角色：</label>
+              <select id="wsCharSelect" class="ws-select"></select>
+              <button type="button" class="ws-mini-btn" id="btnWsToggleAddChar">＋新槽位</button>
+            </div>
+            <div id="wsAddCharForm" class="ws-card is-hidden">
+              <div class="ws-card-title">新增自定义角色槽</div>
+              <div class="ws-form-grid">
+                <input type="text" id="wsNewCharId" class="ws-input" placeholder="英文ID (如: shiori)" />
+                <input type="text" id="wsNewCharName" class="ws-input" placeholder="全名 (如: 栞那)" />
+                <input type="text" id="wsNewCharShort" class="ws-input" placeholder="简称 (2-3字)" />
+                <input type="color" id="wsNewCharColor" class="ws-color-input" value="#ec4899" />
+              </div>
+              <button type="button" class="ws-action-btn" id="btnWsCreateChar">添加角色槽</button>
+            </div>
+            <div id="wsCharAssetsContent"></div>
+          </div>
+
+          <!-- Tab 2: BGM & Chaos Audio Mixer -->
+          <div id="wsPaneAudio" class="is-hidden">
+            <div class="ws-card">
+              <div class="ws-card-title">🎚 修罗场无冷却叠音总线监控</div>
+              <div class="mixer-badges">
+                <span class="mixer-pill">硬限幅 -1.5 dB</span>
+                <span class="mixer-pill" id="mxActiveVoices">当前叠音：0 路</span>
+                <span class="mixer-pill" id="mxPeakOverlap">峰值叠音：0 路</span>
+              </div>
+              <div class="duck-meter-wrap">
+                <div class="duck-meter-label">
+                  <span>BGM 自动压低电平</span>
+                  <span id="mxDuckPct">100%</span>
+                </div>
+                <div class="progress-bar-track"><div class="progress-bar-fill bg-sky" id="mxDuckFill" style="width:100%"></div></div>
+              </div>
+              <div class="channel-stat-grid" id="mxChannelGrid"></div>
+              <div class="ws-btn-row">
+                <button type="button" class="ws-action-btn primary" id="btnWsChaosBurst">💥 5连无冷却叠音压测</button>
+                <button type="button" class="ws-action-btn" id="btnWsToggleBgmPreview">🎵 试听BGM</button>
+              </div>
+            </div>
+
+            <div class="ws-card">
+              <div class="ws-card-title">🎛 音量控制（即时保存）</div>
+              <div class="slider-row">
+                <label for="slMasterVol">主音量</label>
+                <input type="range" id="slMasterVol" min="0" max="100" value="90" />
+                <span id="valMasterVol">90%</span>
+              </div>
+              <div class="slider-row">
+                <label for="slBgmVol">BGM 音量</label>
+                <input type="range" id="slBgmVol" min="0" max="100" value="42" />
+                <span id="valBgmVol">42%</span>
+              </div>
+              <div class="slider-row">
+                <label for="slVoiceVol">语音音量</label>
+                <input type="range" id="slVoiceVol" min="0" max="100" value="92" />
+                <span id="valVoiceVol">92%</span>
+              </div>
+            </div>
+
+            <div class="ws-card">
+              <div class="ws-card-title">🎶 自定义背景音乐 BGM</div>
+              <div class="info-note" id="wsBgmStatus">当前：内置八音盒占位 BGM（支持 MP3/OGG/WAV/M4A）</div>
+              <div class="ws-btn-row">
+                <label class="ws-file-btn" for="inpWsBgm">上传 BGM 文件</label>
+                <input type="file" id="inpWsBgm" accept="audio/*" class="is-hidden" />
+                <button type="button" class="ws-action-btn danger" id="btnWsClearBgm">清除 BGM</button>
+              </div>
+            </div>
+
+            <div class="ws-card">
+              <div class="ws-card-title">📋 最近触发日志</div>
+              <div class="mini-list" id="mxEventLog"></div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Pack Export/Import & M4 Budget -->
+          <div id="wsPanePack" class="is-hidden">
+            <div class="ws-card">
+              <div class="ws-card-title">📊 M4 抖音封包预算仪表盘</div>
+              <div class="mini-list" id="wsBudgetList"></div>
+              <p class="info-note" style="margin-top:8px;">提醒：抖音 2D 游戏硬指标为音频总数 <strong>&le; 15 个 MP3</strong>、单图 <strong>&le; 2048px</strong>。M3 阶段可自由导入任意条语音，M4 封包脚本会自动合并为 AudioSprite 与 WebP 图集。</p>
+            </div>
+            <div class="ws-card">
+              <div class="ws-card-title">📦 配装包导入与导出</div>
+              <div class="ws-btn-col">
+                <button type="button" class="ws-action-btn primary" id="btnWsExportFull">📦 导出完整配装包 (JSON 含素材)</button>
+                <button type="button" class="ws-action-btn" id="btnWsExportManifest">📋 仅导出清单元数据 (轻量 JSON)</button>
+                <label class="ws-file-btn block" for="inpWsImportPack">📥 导入配装包 JSON</label>
+                <input type="file" id="inpWsImportPack" accept="application/json,.json" class="is-hidden" />
+                <button type="button" class="ws-action-btn danger" id="btnWsClearAll">🗑 清空全部导入素材（连点2次确认）</button>
+              </div>
+              <div class="info-note" id="wsPackStatus" style="margin-top:8px;">就绪：素材通过浏览器 IndexedDB 本地持久化，刷新不丢失。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
