@@ -7,8 +7,181 @@
       const RACER_RADIUS = 23;
       const GRAVITY = 560;
       const MAX_RACER_SPEED = 1180;
+      const MAX_ANG_VEL = 22;
+      const RESTITUTION_VEL_THRESHOLD = 48;
       const STUCK_TIMEOUT_SEC = 1.8;
       const MACRO_STALL_SEC = 4.8;
+      const OSHI_CHEER_COOLDOWN_SEC = 4.0;
+      const OSHI_PASSIVE_ESCORT = {
+        cruiseCapBonus: 10,          // Subtle +3.6% downward cruise cap for Oshi (290 vs 280)
+        slimeTargetMul: 1.12,        // Gentle +12% slime cruise speed for Oshi
+        slimeMinVy: 156,             // Gentle slime crawl floor (normal: 135)
+        bubbleHoldMul: 0.80,         // 20% quicker auto-escape from soap bubble
+        mushroomUpDamp: 0.80,        // 20% softer upward knockback from mushroom cap
+        stuckTimeoutMul: 0.82,       // Slightly quicker 1.8s stuck rescue (~1.48s)
+        macroStallMul: 0.84,         // Slightly quicker 4.8s macro stall guard (~4.03s)
+      };
+      const OSHI_CHEER_BASE_CONFIG = {
+        cooldownSec: OSHI_CHEER_COOLDOWN_SEC,
+        dashDurationSec: 0.68,       // Short dash window breaking 280 cruise cap
+        dashImpulseVy: 190,          // Immediate downward speed push
+        dashAccelVy: 380,            // Sustained downward accel during dash
+        dashCruiseCap: 520,          // Cruise cap during dash (normal: 280)
+        slimeBreakVy: 200,           // Extra surge when breaking out of slime
+        slimeClearSec: 0.80,         // Window of reduced slime drag after cheer
+        unstuckNudgeX: 140,          // Lateral nudge velocity when impeded/stalled
+        unstuckNudgeY: 210,          // Downward rescue boost when impeded/stalled
+        unstuckPosShift: 11,         // Gentle position nudge out of stall
+        maxSpeedCap: 780,            // Safe upper cap for cheer boost alone
+      };
+      const OSHI_CHEER_MAX_LEVEL = 50;
+      const OSHI_CHEER_MAX_DASH_MUL = 1.98;
+      const OSHI_CHEER_MAX_RESCUE_MUL = 1.85;
+
+      // P2 level-coefficient resolver (single-track or dual-track Lv.1..50)
+      function resolveOshiCheerParams(levelOrSpec = 1) {
+        const spec = (levelOrSpec && typeof levelOrSpec === "object")
+          ? levelOrSpec
+          : { dashLevel: levelOrSpec, rescueLevel: levelOrSpec };
+        const clampLv = (v) => Math.max(1, Math.min(OSHI_CHEER_MAX_LEVEL, Math.floor(Number(v) || 1)));
+        const dashLevel = clampLv(spec.dashLevel !== undefined ? spec.dashLevel : 1);
+        const rescueLevel = clampLv(spec.rescueLevel !== undefined ? spec.rescueLevel : 1);
+        const dashT = (dashLevel - 1) / (OSHI_CHEER_MAX_LEVEL - 1);
+        const rescueT = (rescueLevel - 1) / (OSHI_CHEER_MAX_LEVEL - 1);
+        const dashMul = (Number.isFinite(Number(spec.dashMul)) && Number(spec.dashMul) > 0)
+          ? Number(spec.dashMul)
+          : (1 + dashT * (OSHI_CHEER_MAX_DASH_MUL - 1));
+        const rescueMul = (Number.isFinite(Number(spec.rescueMul)) && Number(spec.rescueMul) > 0)
+          ? Number(spec.rescueMul)
+          : (1 + rescueT * (OSHI_CHEER_MAX_RESCUE_MUL - 1));
+        const cooldownSec = (Number.isFinite(Number(spec.cooldownSec)) && Number(spec.cooldownSec) > 0)
+          ? Number(spec.cooldownSec)
+          : OSHI_CHEER_BASE_CONFIG.cooldownSec;
+        const BASE = OSHI_CHEER_BASE_CONFIG;
+        return {
+          dashLevel,
+          rescueLevel,
+          dashMul,
+          rescueMul,
+          cooldownSec,
+          dashDurationSec: BASE.dashDurationSec * (1 + (dashMul - 1) * 1.12),
+          dashImpulseVy: BASE.dashImpulseVy * dashMul,
+          dashAccelVy: BASE.dashAccelVy * dashMul,
+          dashCruiseCap: Math.min(BASE.maxSpeedCap, 280 + (BASE.dashCruiseCap - 280) * dashMul),
+          slimeBreakVy: BASE.slimeBreakVy * rescueMul,
+          slimeClearSec: BASE.slimeClearSec * (1 + (rescueMul - 1) * 1.02),
+          unstuckNudgeX: BASE.unstuckNudgeX * rescueMul,
+          unstuckNudgeY: BASE.unstuckNudgeY * rescueMul,
+          unstuckPosShift: Math.min(18, BASE.unstuckPosShift * (1 + (rescueMul - 1) * 0.55)),
+          maxSpeedCap: BASE.maxSpeedCap,
+        };
+      }
+
+      // Pure deterministic geometric escape direction (never touches RNG)
+      function computeCheerEscapeDirX(world, r) {
+        const worldW = (world && world.track && world.track.worldW) || 720;
+        if (r.x < 96) return 1;
+        if (r.x > worldW - 96) return -1;
+        const hazards = (world && Array.isArray(world.hazards)) ? world.hazards : [];
+        let bestH = null;
+        let bestD2 = 140 * 140;
+        for (const h of hazards) {
+          if (
+            h.type !== "mushroom" &&
+            h.type !== "windmill" &&
+            h.type !== "piston" &&
+            h.type !== "seesaw" &&
+            h.type !== "roller_cage"
+          ) continue;
+          const hx = Number.isFinite(h.curX) ? h.curX : Number(h.x);
+          const hy = Number.isFinite(h.curY) ? h.curY : Number(h.y);
+          if (!Number.isFinite(hx) || !Number.isFinite(hy) || hy < r.y - 40) continue;
+          const dx = r.x - hx;
+          const dy = r.y - hy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestH = { hx, hy };
+          }
+        }
+        if (bestH && Math.abs(r.x - bestH.hx) > 8) {
+          return r.x >= bestH.hx ? 1 : -1;
+        }
+        return r.x < worldW * 0.5 ? 1 : -1;
+      }
+
+      function applyOshiCheerBoost(world, r, cheerSpec = 1, onEvent = null) {
+        const emptyRes = {
+          boosted: false,
+          cooldownLeft: 0,
+          cooldownMax: OSHI_CHEER_COOLDOWN_SEC,
+          effects: { dash: false, slimeBreak: false, microUnstuck: false },
+          dirX: 0,
+        };
+        if (!world || !r || !r.isOshi || r.finished || r.carriedByBubbleId !== null) {
+          return emptyRes;
+        }
+        if ((r.cheerCooldown || 0) > 0) {
+          return {
+            ...emptyRes,
+            cooldownLeft: r.cheerCooldown,
+            cooldownMax: r.cheerCooldownMax || OSHI_CHEER_COOLDOWN_SEC,
+          };
+        }
+        const cfg = resolveOshiCheerParams(cheerSpec);
+        r.cheerCooldown = cfg.cooldownSec;
+        r.cheerCooldownMax = cfg.cooldownSec;
+        r.cheerBoostTimer = Math.max(r.cheerBoostTimer || 0, cfg.dashDurationSec);
+        r.cheerDashCap = cfg.dashCruiseCap;
+        r.cheerDashAccel = cfg.dashAccelVy;
+        r.cheerCount = (r.cheerCount || 0) + 1;
+
+        // Effect 1: Short dash impulse
+        if (r.vy < cfg.maxSpeedCap) {
+          const targetVy = r.vy < 180 ? Math.max(r.vy + cfg.dashImpulseVy, 240) : (r.vy + cfg.dashImpulseVy);
+          r.vy = Math.min(cfg.maxSpeedCap, targetVy);
+        }
+
+        // Effect 2A: Slime break
+        let slimeBreak = false;
+        if (r.inSlime || r.slimeCoatTimer > 0.25) {
+          slimeBreak = true;
+          r.cheerSlimeEscapeTimer = Math.max(r.cheerSlimeEscapeTimer || 0, cfg.slimeClearSec);
+          r.slimeCoatTimer = Math.min(r.slimeCoatTimer || 0, 0.2);
+          if (r.vy < cfg.maxSpeedCap) {
+            r.vy = Math.min(cfg.maxSpeedCap, Math.max(r.vy + cfg.slimeBreakVy * 0.65, 320));
+          }
+        }
+
+        // Effect 2B: Impeded / micro-unstuck
+        let microUnstuck = false;
+        let dirX = 0;
+        const impeded = (r.stuckTimer >= 0.35) || (r.vy < 95) || (Math.hypot(r.vx, r.vy) < 110);
+        if (impeded) {
+          microUnstuck = true;
+          dirX = computeCheerEscapeDirX(world, r);
+          const worldW = (world.track && world.track.worldW) || 720;
+          const finishY = (world.track && world.track.finishY) || 4240;
+          r.x = Math.max(16 + r.r, Math.min(worldW - 16 - r.r, r.x + dirX * cfg.unstuckPosShift));
+          r.y = Math.min(finishY - 4, r.y + cfg.unstuckPosShift * 0.6);
+          r.vx += dirX * cfg.unstuckNudgeX;
+          if (r.vy < cfg.maxSpeedCap) {
+            r.vy = Math.min(cfg.maxSpeedCap, Math.max(r.vy, 160) + cfg.unstuckNudgeY * 0.55);
+          }
+          r.stuckTimer = Math.max(0, r.stuckTimer - 0.5);
+        }
+
+        clampRacerSpeed(r);
+        const effects = { dash: true, slimeBreak, microUnstuck };
+        emitEvent(onEvent, "oshi_cheer", { racer: r, x: r.x, y: r.y, effects, dirX });
+        return {
+          boosted: true,
+          cooldownLeft: r.cheerCooldown,
+          cooldownMax: r.cheerCooldownMax,
+          effects,
+          dirX,
+        };
+      }
 
       const HAZARD_TYPES = [
         "mushroom",
@@ -46,6 +219,35 @@
           const k = maxSpd / s;
           r.vx *= k;
           r.vy *= k;
+        }
+      }
+
+      function applySurfaceRolling(r, nx, ny, rvx, rvy, contactDt, gripRate = 20) {
+        // Canvas 2D (+x right, +y down, +angle clockwise): tangential relative speed vt
+        const vt = nx * rvy - ny * rvx;
+        const targetAngVel = vt / Math.max(1, r.r);
+        const blend = 1 - Math.exp(-gripRate * Math.max(0, contactDt));
+        r.angVel = Math.max(-MAX_ANG_VEL, Math.min(MAX_ANG_VEL, r.angVel + (targetAngVel - r.angVel) * blend));
+      }
+
+      function applyCollisionSpinAndSquash(r, nx, ny, rvx, rvy, normalImpulse, impactSpeed, minImpactForSquash = 65, friction = 0.85, contactDt = 0) {
+        // Exact 1:1 no-slip rolling target: omega = vt / R
+        const rad = Math.max(1, r.r);
+        const vt = nx * rvy - ny * rvx;
+        const targetAngVel = vt / rad;
+        // 2D solid-disk Coulomb impulse limit: |delta_omega| <= (2 * mu / R) * j
+        const maxDelta = Math.max(0, normalImpulse) * ((2 * friction) / rad);
+        const diff = targetAngVel - r.angVel;
+        const delta = Math.max(-maxDelta, Math.min(maxDelta, diff));
+        let nextAngVel = r.angVel + delta;
+        if (contactDt > 0) {
+          // Sustained rolling grip keeps circumference speed locked to surface travel on slopes
+          const blend = 1 - Math.exp(-20 * contactDt);
+          nextAngVel += (targetAngVel - nextAngVel) * blend;
+        }
+        r.angVel = Math.max(-MAX_ANG_VEL, Math.min(MAX_ANG_VEL, nextAngVel));
+        if (impactSpeed > minImpactForSquash) {
+          r.squash = Math.max(r.squash, Math.min(0.26, (impactSpeed - minImpactForSquash) / 1850));
         }
       }
 
@@ -94,6 +296,14 @@
             unstuckTimer: 0,
             bestY: y,
             lastBestYTime: 0,
+            // P1 Oshi cheer boost & cooldown state
+            cheerCooldown: 0,
+            cheerCooldownMax: OSHI_CHEER_COOLDOWN_SEC,
+            cheerBoostTimer: 0,
+            cheerDashCap: OSHI_CHEER_BASE_CONFIG.dashCruiseCap,
+            cheerDashAccel: OSHI_CHEER_BASE_CONFIG.dashAccelVy,
+            cheerSlimeEscapeTimer: 0,
+            cheerCount: 0,
             // Visual-only state (NEVER read by physics!)
             tapFxTimer: 0,
             tapFxDir: 1,
@@ -161,7 +371,7 @@
         if (typeof onEvent === "function") onEvent(type, payload);
       }
 
-      function collideRacerWithSegment(r, ax, ay, bx, by, halfThick, surfVx, surfVy, restitution, onBounce) {
+      function collideRacerWithSegment(r, ax, ay, bx, by, halfThick, surfVx, surfVy, restitution, onBounce, subDt = FIXED_DT / SUBSTEPS) {
         const sx = bx - ax;
         const sy = by - ay;
         const lenSq = sx * sx + sy * sy;
@@ -197,14 +407,17 @@
         const rvy = r.vy - surfVy;
         const vn = rvx * nx + rvy * ny;
         if (vn < 0) {
-          const j = -(1 + restitution) * vn;
+          const impact = Math.abs(vn);
+          const effRest = impact < RESTITUTION_VEL_THRESHOLD ? 0 : restitution;
+          const j = -(1 + effRest) * vn;
           r.vx += j * nx + surfVx * 0.28;
           r.vy += j * ny + surfVy * 0.28;
-          r.angVel = Math.max(-9, Math.min(9, r.angVel + (nx * surfVy - ny * surfVx) * 0.006));
-          r.squash = Math.min(0.28, Math.abs(vn) / 1900);
+          applyCollisionSpinAndSquash(r, nx, ny, rvx, rvy, j, impact, 65, 0.85, subDt);
           clampRacerSpeed(r);
-          if (typeof onBounce === "function") onBounce(cx, cy, nx, ny, Math.abs(vn));
-          return { cx, cy, nx, ny, impact: Math.abs(vn) };
+          if (typeof onBounce === "function") onBounce(cx, cy, nx, ny, impact);
+          return { cx, cy, nx, ny, impact };
+        } else if (vn < 30) {
+          applySurfaceRolling(r, nx, ny, rvx, rvy, subDt, 20);
         }
         return null;
       }
@@ -226,6 +439,8 @@
             r.bubbleCooldown = 3.0;
             r.vx = (world.physRng() - 0.5) * 160;
             r.vy = 290 + (source === "tap" ? 70 : 0);
+            r.angVel = 0;
+            r.squash = 0;
             r.stuckAnchorX = r.x;
             r.stuckAnchorY = r.y;
             r.stuckTimer = 0;
@@ -255,7 +470,8 @@
           r.lastBestYTime = world.simTime;
         }
 
-        if (r.stuckTimer >= STUCK_TIMEOUT_SEC) {
+        const stuckLimit = r.isOshi ? STUCK_TIMEOUT_SEC * OSHI_PASSIVE_ESCORT.stuckTimeoutMul : STUCK_TIMEOUT_SEC;
+        if (r.stuckTimer >= stuckLimit) {
           // 1.8s Anti-Stuck Rescue: deterministic hop & nudge toward track center
           const centerX = worldW * 0.5;
           const dirX = r.x < centerX ? 1 : -1;
@@ -276,7 +492,8 @@
         }
 
         // Macro progress guard prevents orbital/oscillation loops inside wide rings
-        if (world.simTime - r.lastBestYTime >= MACRO_STALL_SEC) {
+        const macroLimit = r.isOshi ? MACRO_STALL_SEC * OSHI_PASSIVE_ESCORT.macroStallMul : MACRO_STALL_SEC;
+        if (world.simTime - r.lastBestYTime >= macroLimit) {
           const centerX = worldW * 0.5;
           const dirX = r.x < centerX ? 1 : -1;
           r.x = Math.max(32 + r.r, Math.min(worldW - 32 - r.r, r.x + dirX * 26));
@@ -313,6 +530,9 @@
           if (r.boostTimer > 0) r.boostTimer = Math.max(0, r.boostTimer - dt);
           if (r.slimeCoatTimer > 0) r.slimeCoatTimer = Math.max(0, r.slimeCoatTimer - dt);
           if (r.unstuckTimer > 0) r.unstuckTimer = Math.max(0, r.unstuckTimer - dt);
+          if (r.cheerCooldown > 0) r.cheerCooldown = Math.max(0, r.cheerCooldown - dt);
+          if (r.cheerBoostTimer > 0) r.cheerBoostTimer = Math.max(0, r.cheerBoostTimer - dt);
+          if (r.cheerSlimeEscapeTimer > 0) r.cheerSlimeEscapeTimer = Math.max(0, r.cheerSlimeEscapeTimer - dt);
           if (r.squash > 0) r.squash = Math.max(0, r.squash - dt * 1.4);
         }
 
@@ -344,8 +564,12 @@
                 carrier.y = h.curY;
                 carrier.vx = 0;
                 carrier.vy = Number(h.floatVy) || -50;
+                carrier.angVel = 0;
+                carrier.squash = 0;
               }
-              if (h.holdTimer >= (Number(h.maxHold) || 1.25)) {
+              const baseHold = Number(h.maxHold) || 1.25;
+              const effHold = (carrier && carrier.isOshi) ? baseHold * OSHI_PASSIVE_ESCORT.bubbleHoldMul : baseHold;
+              if (h.holdTimer >= effHold) {
                 popSoapBubble(world, h.id, "auto", onEvent);
               }
             }
@@ -363,35 +587,104 @@
               r.vy += GRAVITY * 0.45 * subDt;
               r.x += r.vx * subDt;
               r.y += r.vy * subDt;
-              if (r.x - r.r < 24) { r.x = 24 + r.r; r.vx = Math.abs(r.vx) * 0.5; }
-              if (r.x + r.r > worldW - 24) { r.x = worldW - 24 - r.r; r.vx = -Math.abs(r.vx) * 0.5; }
+              if (r.angVel !== 0) {
+                r.angle += r.angVel * subDt;
+                r.angVel *= Math.exp(-0.95 * subDt);
+                if (Math.abs(r.angVel) < 0.06) r.angVel = 0;
+              }
+              if (r.x - r.r < 24) {
+                r.x = 24 + r.r;
+                if (r.vx < 0) {
+                  const preVx = r.vx, preVy = r.vy;
+                  const impact = -preVx;
+                  const effRest = impact < RESTITUTION_VEL_THRESHOLD ? 0 : 0.5;
+                  const j = (1 + effRest) * impact;
+                  r.vx = effRest * impact;
+                  applyCollisionSpinAndSquash(r, 1, 0, preVx, preVy, j, impact, 85, 0.75, subDt);
+                }
+              }
+              if (r.x + r.r > worldW - 24) {
+                r.x = worldW - 24 - r.r;
+                if (r.vx > 0) {
+                  const preVx = r.vx, preVy = r.vy;
+                  const impact = preVx;
+                  const effRest = impact < RESTITUTION_VEL_THRESHOLD ? 0 : 0.5;
+                  const j = (1 + effRest) * impact;
+                  r.vx = -effRest * impact;
+                  applyCollisionSpinAndSquash(r, -1, 0, preVx, preVy, j, impact, 85, 0.75, subDt);
+                }
+              }
               if (r.y - r.r < finishY + 26) { r.y = finishY + 26 + r.r; r.vy = Math.abs(r.vy) * 0.3; }
-              if (r.y + r.r > corralBottom) { r.y = corralBottom - r.r; r.vy = -Math.abs(r.vy) * 0.25; r.vx *= 0.94; }
+              if (r.y + r.r >= corralBottom) {
+                r.y = corralBottom - r.r;
+                if (r.vy > 0) r.vy = Math.abs(r.vy) < 40 ? 0 : -Math.abs(r.vy) * 0.25;
+                r.vx *= Math.exp(-3.8 * subDt);
+                applySurfaceRolling(r, 0, -1, r.vx, 0, subDt, 28);
+                if (Math.abs(r.vx) < 2 && Math.abs(r.angVel) < 0.08) {
+                  r.vx = 0;
+                  r.angVel = 0;
+                }
+              }
               continue;
             }
             r.vy += GRAVITY * subDt;
             const air = Math.exp(-0.68 * subDt);
             r.vx *= air;
             r.vy *= air;
-            if (r.boostTimer <= 0 && r.vy > 280) {
-              r.vy = 280 + (r.vy - 280) * Math.exp(-6.0 * subDt);
+            if (r.cheerBoostTimer > 0) {
+              r.vy += (r.cheerDashAccel || OSHI_CHEER_BASE_CONFIG.dashAccelVy) * subDt;
+            }
+            const baseCruiseCap = r.isOshi ? 280 + OSHI_PASSIVE_ESCORT.cruiseCapBonus : 280;
+            const cruiseCap = r.cheerBoostTimer > 0
+              ? Math.max(baseCruiseCap, r.cheerDashCap || OSHI_CHEER_BASE_CONFIG.dashCruiseCap)
+              : baseCruiseCap;
+            if (r.boostTimer <= 0 && r.vy > cruiseCap) {
+              r.vy = cruiseCap + (r.vy - cruiseCap) * Math.exp(-6.0 * subDt);
             }
             r.x += r.vx * subDt;
             r.y += r.vy * subDt;
             r.angle += r.angVel * subDt;
-            r.angVel *= 0.994;
+            if (r.angVel !== 0) {
+              r.angVel *= Math.exp(-0.95 * subDt);
+              if (Math.abs(r.angVel) < 0.06) r.angVel = 0;
+            }
 
             // Side rails & ceiling bounds
             if (r.x - r.r < 16) {
               r.x = 16 + r.r;
-              if (r.vx < 0) r.vx = Math.abs(r.vx) * 0.78;
+              if (r.vx < 0) {
+                const preVx = r.vx, preVy = r.vy;
+                const impact = -preVx;
+                const effRest = impact < RESTITUTION_VEL_THRESHOLD ? 0 : 0.78;
+                const j = (1 + effRest) * impact;
+                r.vx = effRest * impact;
+                applyCollisionSpinAndSquash(r, 1, 0, preVx, preVy, j, impact, 85, 0.75, subDt);
+              } else if (r.vx < 30) {
+                applySurfaceRolling(r, 1, 0, r.vx, r.vy, subDt, 16);
+              }
             } else if (r.x + r.r > worldW - 16) {
               r.x = worldW - 16 - r.r;
-              if (r.vx > 0) r.vx = -Math.abs(r.vx) * 0.78;
+              if (r.vx > 0) {
+                const preVx = r.vx, preVy = r.vy;
+                const impact = preVx;
+                const effRest = impact < RESTITUTION_VEL_THRESHOLD ? 0 : 0.78;
+                const j = (1 + effRest) * impact;
+                r.vx = -effRest * impact;
+                applyCollisionSpinAndSquash(r, -1, 0, preVx, preVy, j, impact, 85, 0.75, subDt);
+              } else if (r.vx > -30) {
+                applySurfaceRolling(r, -1, 0, r.vx, r.vy, subDt, 16);
+              }
             }
             if (r.y - r.r < 24) {
               r.y = 24 + r.r;
-              if (r.vy < 0) r.vy = Math.abs(r.vy) * 0.6;
+              if (r.vy < 0) {
+                const preVx = r.vx, preVy = r.vy;
+                const impact = -preVy;
+                const effRest = impact < RESTITUTION_VEL_THRESHOLD ? 0 : 0.6;
+                const j = (1 + effRest) * impact;
+                r.vy = effRest * impact;
+                applyCollisionSpinAndSquash(r, 0, 1, preVx, preVy, j, impact, 85, 0.75, subDt);
+              }
             }
             clampRacerSpeed(r);
           }
@@ -401,7 +694,7 @@
             const ht = Math.max(4, (Number(w.thick) || 16) * 0.5);
             for (const r of world.racers) {
               if (r.finished || r.carriedByBubbleId !== null) continue;
-              collideRacerWithSegment(r, w.ax, w.ay, w.bx, w.by, ht, 0, 0, 0.68);
+              collideRacerWithSegment(r, w.ax, w.ay, w.bx, w.by, ht, 0, 0, 0.52, null, subDt);
             }
           }
 
@@ -429,6 +722,8 @@
                   r.y = peg.y + ny * (minD + 0.5);
                   const vn = r.vx * nx + r.vy * ny;
                   if (vn < 0) {
+                    const preVx = r.vx;
+                    const preVy = r.vy;
                     const j = -1.72 * vn;
                     r.vx += j * nx;
                     r.vy += j * ny;
@@ -436,7 +731,7 @@
                     if (Math.abs(dx) < 3) {
                       r.vx += (world.physRng() < 0.5 ? -1 : 1) * (42 + world.physRng() * 26);
                     }
-                    r.angVel = Math.max(-8, Math.min(8, r.angVel + nx * 2.2));
+                    applyCollisionSpinAndSquash(r, nx, ny, preVx, preVy, j, Math.abs(vn), 85, 0.65, 0);
                     world.hazardHits.pachinko += 1;
                     emitEvent(onEvent, "hazard", { type: "pachinko", racer: r, x: peg.x, y: peg.y });
                   }
@@ -445,47 +740,106 @@
             } else if (h.type === "mushroom") {
               const rad = Number(h.radius) || 42;
               const spd = Number(h.bounceSpeed) || 560;
+              const skirtH = 8;
+              const stemEnd = Math.max(10, rad * 0.72 - 9);
               for (const r of world.racers) {
                 if (r.finished || r.carriedByBubbleId !== null) continue;
                 const dx = r.x - h.x;
                 const dy = r.y - h.y;
-                const minD = r.r + rad;
-                if (dx >= minD || dx <= -minD || dy >= minD || dy <= -minD) continue;
-                const d2 = dx * dx + dy * dy;
-                if (d2 >= minD * minD) continue;
-                const d = Math.max(0.01, Math.sqrt(d2));
-                const nx = dx / d;
-                const ny = dy / d;
-                r.x = h.x + nx * (minD + 2);
-                r.y = h.y + ny * (minD + 2);
-                // Sideways-lively bounce so balls pop off mushrooms instead of bouncing straight up endlessly
-                let bx = nx * spd;
-                if (Math.abs(nx) < 0.42) {
-                  bx += (nx >= 0 ? 1 : -1) * 260;
+                if (Math.abs(dx) >= rad + r.r || dy <= -(rad + r.r) || dy >= rad * 0.72 + r.r + 4) continue;
+
+                // 1) Exact closest-point test against filled upper-dome cap: UpperHalfDisk(rad, y<=0) U [-rad, rad]x[0, skirtH]
+                let nx = 0;
+                let ny = -1;
+                let pen = 0;
+                if (dy <= 0) {
+                  const d0 = Math.hypot(dx, dy);
+                  if (d0 <= rad) {
+                    if (d0 > 0.001) { nx = dx / d0; ny = dy / d0; }
+                    pen = r.r + (rad - d0);
+                  } else if (d0 < rad + r.r) {
+                    nx = dx / d0;
+                    ny = dy / d0;
+                    pen = rad + r.r - d0;
+                  }
+                } else if (dy <= skirtH && Math.abs(dx) <= rad) {
+                  const penSide = rad - Math.abs(dx);
+                  const penBot = skirtH - dy;
+                  if (penBot <= penSide) {
+                    nx = 0; ny = 1; pen = r.r + penBot;
+                  } else {
+                    nx = dx >= 0 ? 1 : -1; ny = 0; pen = r.r + penSide;
+                  }
+                } else {
+                  const qx = Math.max(-rad, Math.min(rad, dx));
+                  const qy = Math.min(skirtH, dy);
+                  const rx = dx - qx;
+                  const ry = dy - qy;
+                  const d2 = rx * rx + ry * ry;
+                  if (d2 < r.r * r.r) {
+                    const dist = Math.sqrt(d2);
+                    if (dist > 0.0001) { nx = rx / dist; ny = ry / dist; }
+                    else { nx = 0; ny = 1; }
+                    pen = r.r - dist;
+                  }
                 }
-                r.vx = bx;
-                r.vy = Math.max(-240, ny < -0.45 ? ny * spd * 0.38 : ny * spd * 0.75);
-                clampRacerSpeed(r);
-                h.pulseTimer = 1.0;
-                r.squash = 0.28;
-                world.hazardHits.mushroom += 1;
-                emitEvent(onEvent, "hazard", { type: "mushroom", racer: r, x: h.x, y: h.y });
+
+                if (pen > 0) {
+                  r.x += nx * (pen + 0.5);
+                  r.y += ny * (pen + 0.5);
+                  const vn = r.vx * nx + r.vy * ny;
+                  if (vn < 0) {
+                    const preVx = r.vx;
+                    const preVy = r.vy;
+                    const impact = Math.abs(vn);
+                    if (ny <= 0.35) {
+                      // Bouncy top/side mushroom cap
+                      let bx = nx * spd;
+                      if (Math.abs(nx) < 0.42) {
+                        bx += (nx >= 0 ? 1 : -1) * 260;
+                      }
+                      r.vx = bx;
+                      r.vy = Math.max(-240, ny < -0.45 ? ny * spd * 0.38 : ny * spd * 0.75);
+                      if (r.isOshi && r.vy < -50) r.vy *= OSHI_PASSIVE_ESCORT.mushroomUpDamp;
+                      applyCollisionSpinAndSquash(r, nx, ny, preVx, preVy, spd * 0.9, Math.max(160, impact), 50, 0.45, 0);
+                      r.squash = Math.max(r.squash, Math.min(0.26, 0.14 + impact / 2200));
+                      clampRacerSpeed(r);
+                      h.pulseTimer = 1.0;
+                      world.hazardHits.mushroom += 1;
+                      emitEvent(onEvent, "hazard", { type: "mushroom", racer: r, x: h.x, y: h.y });
+                    } else {
+                      // Underside rim of cap: passive elastic rebound (no downward trampoline snap)
+                      const j = -1.62 * vn;
+                      r.vx += j * nx;
+                      r.vy += j * ny;
+                      applyCollisionSpinAndSquash(r, nx, ny, preVx, preVy, j, impact, 65, 0.65, 0);
+                      clampRacerSpeed(r);
+                    }
+                  }
+                  continue;
+                }
+
+                // 2) Thin mushroom stem capsule: [-10, +10] x [8, rad * 0.72]
+                collideRacerWithSegment(r, h.x, h.y + skirtH, h.x, h.y + stemEnd, 10, 0, 0, 0.58, null, subDt);
               }
             } else if (h.type === "windmill") {
               const rad = Number(h.radius) || 126;
               const bc = Math.max(2, Number(h.bladeCount) || 3);
-              const ht = Math.max(5, (Number(h.thickness) || 18) * 0.5);
+              const ht = Math.max(5, (Number(h.thickness) || 16) * 0.5);
               const omega = ((Number(h.speedDeg) || 85) * Math.PI) / 180;
               const baseAng = omega * curT;
               for (let k = 0; k < bc; k++) {
                 const a = baseAng + (k * Math.PI * 2) / bc;
-                const ex = h.x + Math.cos(a) * rad;
-                const ey = h.y + Math.sin(a) * rad;
-                const svx = -Math.sin(a) * omega * rad * 0.68;
-                const svy = Math.cos(a) * omega * rad * 0.68;
+                const ca = Math.cos(a);
+                const sa = Math.sin(a);
+                const ex = h.x + ca * rad;
+                const ey = h.y + sa * rad;
                 for (const r of world.racers) {
                   if (r.finished || r.carriedByBubbleId !== null) continue;
-                  const hit = collideRacerWithSegment(r, h.x, h.y, ex, ey, ht, svx, svy, 0.78);
+                  const proj = Math.max(0, Math.min(rad, (r.x - h.x) * ca + (r.y - h.y) * sa));
+                  const svx = -sa * omega * proj * 0.82;
+                  const svy = ca * omega * proj * 0.82;
+                  const hit = collideRacerWithSegment(r, h.x, h.y, ex, ey, ht, svx, svy, 0.78, null, subDt);
                   if (hit) {
                     world.hazardHits.windmill += 1;
                     emitEvent(onEvent, "hazard", { type: "windmill", racer: r, x: hit.cx, y: hit.cy });
@@ -504,11 +858,12 @@
               const svy = my * wAng * Math.cos(curT * wAng + ph);
               const hw = Math.max(20, (Number(h.w) || 180) * 0.5);
               const hh = Math.max(8, (Number(h.h) || 28) * 0.5);
+              const segHw = Math.max(0, hw - hh);
               h.curX = px;
               h.curY = py;
               for (const r of world.racers) {
                 if (r.finished || r.carriedByBubbleId !== null) continue;
-                const hit = collideRacerWithSegment(r, px - hw, py, px + hw, py, hh, svx, svy, 0.85);
+                const hit = collideRacerWithSegment(r, px - segHw, py, px + segHw, py, hh, svx, svy, 0.85, null, subDt);
                 if (hit) {
                   world.hazardHits.piston += 1;
                   emitEvent(onEvent, "hazard", { type: "piston", racer: r, x: hit.cx, y: hit.cy });
@@ -545,12 +900,24 @@
                   r.inSlime = true;
                   r.slimeCoatTimer = 1.45;
                   // Jelly drag slows racers gracefully while maintaining forward progress
-                  const damp = Math.exp(-3.0 * subDt);
+                  let effTargetVy = r.isOshi ? targetVy * OSHI_PASSIVE_ESCORT.slimeTargetMul : targetVy;
+                  let crawlFloor = r.isOshi ? OSHI_PASSIVE_ESCORT.slimeMinVy : 135;
+                  let dampRate = 3.0;
+                  if (r.cheerSlimeEscapeTimer > 0) {
+                    effTargetVy += 145;
+                    crawlFloor = Math.max(crawlFloor, 260);
+                    dampRate = 1.4;
+                  }
+                  const damp = Math.exp(-dampRate * subDt);
                   r.vx *= damp;
-                  if (r.vy > targetVy) {
-                    r.vy = targetVy + (r.vy - targetVy) * Math.exp(-4.5 * subDt);
-                  } else if (r.vy < 135) {
-                    r.vy += 360 * subDt;
+                  if (r.angVel !== 0) {
+                    r.angVel *= Math.exp(-5.0 * subDt);
+                    if (Math.abs(r.angVel) < 0.06) r.angVel = 0;
+                  }
+                  if (r.vy > effTargetVy) {
+                    r.vy = effTargetVy + (r.vy - effTargetVy) * Math.exp(-(r.cheerSlimeEscapeTimer > 0 ? 2.0 : 4.5) * subDt);
+                  } else if (r.vy < crawlFloor) {
+                    r.vy += (r.cheerSlimeEscapeTimer > 0 ? 440 : 360) * subDt;
                   }
                   if (step === 0) {
                     world.hazardHits.slime_pool += 1;
@@ -559,7 +926,7 @@
                 }
               }
             } else if (h.type === "seesaw") {
-              const hl = Number(h.halfLen) || 120;
+              const hl = Number(h.halfLen) || 94;
               const ht = Math.max(5, (Number(h.thickness) || 18) * 0.5);
               const maxT = Number(h.maxTilt) || 0.56;
               const stiff = Number(h.stiffness) || 5.5;
@@ -573,13 +940,17 @@
 
               const cos = Math.cos(h.ang);
               const sin = Math.sin(h.ang);
-              const ax = h.x - cos * hl;
-              const ay = h.y - sin * hl;
-              const bx = h.x + cos * hl;
-              const by = h.y + sin * hl;
+              const segHl = Math.max(0, hl - ht);
+              const ax = h.x - cos * segHl;
+              const ay = h.y - sin * segHl;
+              const bx = h.x + cos * segHl;
+              const by = h.y + sin * segHl;
               for (const r of world.racers) {
                 if (r.finished || r.carriedByBubbleId !== null) continue;
-                const hit = collideRacerWithSegment(r, ax, ay, bx, by, ht, 0, 0, 0.58);
+                const proj = Math.max(-hl, Math.min(hl, (r.x - h.x) * cos + (r.y - h.y) * sin));
+                const svx = -sin * h.angVel * proj;
+                const svy = cos * h.angVel * proj;
+                const hit = collideRacerWithSegment(r, ax, ay, bx, by, ht, svx, svy, 0.58, null, subDt);
                 if (hit) {
                   const lever = (hit.cx - h.x) * cos + (hit.cy - h.y) * sin;
                   h.angVel += (lever / hl) * 2.6;
@@ -590,43 +961,81 @@
                 }
               }
             } else if (h.type === "roller_cage") {
-              const rad = Number(h.radius) || 146;
+              const rad = Number(h.radius) || 140;
               const ht = Math.max(6, (Number(h.thickness) || 18) * 0.5);
               const omega = ((Number(h.speedDeg) || 62) * Math.PI) / 180;
               const gapCount = Math.max(2, Number(h.gapCount) || 2);
-              const gapHalf = (((Number(h.gapAngleDeg) || 92) * Math.PI) / 180) * 0.5;
+              const gapHalf = (((Number(h.gapAngleDeg) || 100) * Math.PI) / 180) * 0.5;
+              const stepAng = (Math.PI * 2) / gapCount;
+              const arcHalf = Math.max(0.05, stepAng * 0.5 - gapHalf);
               h.ang = omega * curT;
 
               for (const r of world.racers) {
                 if (r.finished || r.carriedByBubbleId !== null) continue;
                 const dx = r.x - h.x;
                 const dy = r.y - h.y;
-                const dist = Math.hypot(dx, dy);
-                if (dist > rad + ht + r.r || dist < rad - ht - r.r) continue;
-                if (dist < 0.001) continue;
-                const ang = Math.atan2(dy, dx);
-                const diff = minGapAngleDiff(ang, h.ang, gapCount);
-                if (diff < gapHalf) continue; // Passes through gap cleanly
+                const minD = r.r + ht;
+                const distCenter = Math.hypot(dx, dy);
+                if (distCenter > rad + minD || distCenter < Math.max(0, rad - minD)) continue;
 
-                const nx = dx / dist;
-                const ny = dy / dist;
-                const inside = dist < rad;
-                const targetDist = inside ? rad - ht - r.r : rad + ht + r.r;
-                r.x = h.x + nx * targetDist;
-                r.y = h.y + ny * targetDist;
-                const outNx = inside ? -nx : nx;
-                const outNy = inside ? -ny : ny;
-                const svx = -ny * omega * rad * 0.45;
-                const svy = nx * omega * rad * 0.45;
-                const vn = (r.vx - svx) * outNx + (r.vy - svy) * outNy;
+                const ang = distCenter > 0.0001 ? Math.atan2(dy, dx) : 0;
+                let bestCx = 0;
+                let bestCy = 0;
+                let bestA = ang;
+                let bestD2 = Infinity;
+
+                for (let g = 0; g < gapCount; g++) {
+                  const startA = h.ang + g * stepAng + gapHalf;
+                  const endA = h.ang + (g + 1) * stepAng - gapHalf;
+                  const midA = (startA + endA) * 0.5;
+                  const rel = normalizeRad(ang - midA);
+                  const clampedA = rel < -arcHalf ? startA : (rel > arcHalf ? endA : ang);
+                  const cx = h.x + Math.cos(clampedA) * rad;
+                  const cy = h.y + Math.sin(clampedA) * rad;
+                  const rx = r.x - cx;
+                  const ry = r.y - cy;
+                  const d2 = rx * rx + ry * ry;
+                  if (d2 < bestD2) {
+                    bestD2 = d2;
+                    bestCx = cx;
+                    bestCy = cy;
+                    bestA = clampedA;
+                  }
+                }
+
+                if (bestD2 >= minD * minD) continue;
+                const d = Math.sqrt(bestD2);
+                let outNx;
+                let outNy;
+                if (d > 0.0001) {
+                  outNx = (r.x - bestCx) / d;
+                  outNy = (r.y - bestCy) / d;
+                } else {
+                  const sign = distCenter < rad ? -1 : 1;
+                  outNx = Math.cos(bestA) * sign;
+                  outNy = Math.sin(bestA) * sign;
+                }
+                const push = minD - d;
+                r.x += outNx * push;
+                r.y += outNy * push;
+
+                const svx = -(bestCy - h.y) * omega * 0.45;
+                const svy = (bestCx - h.x) * omega * 0.45;
+                const rvx = r.vx - svx;
+                const rvy = r.vy - svy;
+                const vn = rvx * outNx + rvy * outNy;
                 if (vn < 0) {
-                  const j = -1.72 * vn;
+                  const impact = Math.abs(vn);
+                  const effRest = impact < RESTITUTION_VEL_THRESHOLD ? 0 : 0.72;
+                  const j = -(1 + effRest) * vn;
                   r.vx += j * outNx + svx * 0.35;
                   r.vy += j * outNy + svy * 0.35;
-                  r.angVel = Math.max(-9, Math.min(9, r.angVel + omega * 0.45));
+                  applyCollisionSpinAndSquash(r, outNx, outNy, rvx, rvy, j, impact, 65, 0.85, subDt);
                   clampRacerSpeed(r);
                   world.hazardHits.roller_cage += 1;
-                  emitEvent(onEvent, "hazard", { type: "roller_cage", racer: r, x: r.x, y: r.y });
+                  emitEvent(onEvent, "hazard", { type: "roller_cage", racer: r, x: bestCx, y: bestCy });
+                } else if (vn < 30) {
+                  applySurfaceRolling(r, outNx, outNy, rvx, rvy, subDt, 20);
                 }
               }
             } else if (h.type === "portal") {
@@ -642,6 +1051,8 @@
                   r.y = other.y + 8;
                   r.vx = r.vx * 0.5 + (other.x < worldW * 0.5 ? 60 : -60);
                   r.vy = Math.max(240, Math.abs(r.vy) * 0.85);
+                  r.angVel *= 0.35;
+                  if (Math.abs(r.angVel) < 0.08) r.angVel = 0;
                   r.portalCooldown = 1.0;
                   r.stuckAnchorX = r.x;
                   r.stuckAnchorY = r.y;
@@ -671,6 +1082,8 @@
                   r.y = h.curY;
                   r.vx = 0;
                   r.vy = Number(h.floatVy) || -50;
+                  r.angVel = 0;
+                  r.squash = 0;
                   world.hazardHits.soap_bubble += 1;
                   emitEvent(onEvent, "hazard", { type: "soap_bubble", racer: r, x: h.curX, y: h.curY, bubbleId: h.id });
                   break;
@@ -701,11 +1114,16 @@
               b.y += ny * ov;
               const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
               if (vn < 0) {
+                const rvxA = a.vx - b.vx;
+                const rvyA = a.vy - b.vy;
+                const impact = Math.abs(vn);
                 const imp = -0.84 * vn;
                 a.vx -= imp * nx;
                 a.vy -= imp * ny;
                 b.vx += imp * nx;
                 b.vy += imp * ny;
+                applyCollisionSpinAndSquash(a, -nx, -ny, rvxA, rvyA, imp, impact, 135, 0.45, 0);
+                applyCollisionSpinAndSquash(b, nx, ny, -rvxA, -rvyA, imp, impact, 135, 0.45, 0);
                 clampRacerSpeed(a);
                 clampRacerSpeed(b);
               }

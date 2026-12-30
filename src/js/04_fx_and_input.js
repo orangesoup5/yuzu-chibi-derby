@@ -22,7 +22,7 @@
       // Thin compatibility alias kept for any legacy caller
       const audioStub = {
         playVoiceHook: (charId, eventType) => {
-          if (eventType === "bubble_pop" || eventType === "portal" || eventType === "unstuck" || eventType === "mushroom") {
+          if (eventType === "bubble_pop" || eventType === "portal" || eventType === "unstuck" || eventType === "mushroom" || eventType === "cheer_boost") {
             AudioBus.playSe(eventType);
           } else {
             AudioBus.playVoice(charId, eventType);
@@ -241,10 +241,78 @@
         AudioBus.playVoice(chosen.charId, "tick", fxState.fxRng);
       }
 
+      function spawnOshiCheerFx(fxState, racer, cheerRes) {
+        if (!fxState || !racer) return;
+        fxState.ripples.push({
+          x: racer.x,
+          y: racer.y,
+          r: racer.r * 0.65,
+          maxR: racer.r * 3.05,
+          life: 0,
+          maxLife: 0.44,
+          color: "#fbbf24",
+        });
+        fxState.ripples.push({
+          x: racer.x,
+          y: racer.y,
+          r: racer.r * 0.42,
+          maxR: racer.r * 3.45,
+          life: -0.07,
+          maxLife: 0.48,
+          color: "#f43f5e",
+        });
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2 + fxState.fxRng() * 0.25;
+          const sp = 80 + fxState.fxRng() * 125;
+          fxState.sparkles.push({
+            x: racer.x,
+            y: racer.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 30,
+            r: 4 + fxState.fxRng() * 3.5,
+            color: i % 2 === 0 ? "#fde047" : "#fb7185",
+            life: 0,
+            maxLife: 0.48,
+          });
+        }
+        const eff = (cheerRes && cheerRes.effects) || {};
+        const label = eff.slimeBreak
+          ? "💨 挣脱加速!"
+          : (eff.microUnstuck ? "✨ 应援脱困!" : "💖 应援冲刺!");
+        fxState.floaters.push({
+          x: racer.x,
+          y: racer.y - racer.r - 22,
+          vx: 0,
+          vy: -86,
+          text: label,
+          size: 17,
+          life: 0,
+          maxLife: 0.85,
+        });
+        AudioBus.playSe("cheer_boost");
+      }
+
+      function spawnOshiCooldownHintFx(fxState, racer, cooldownLeft) {
+        if (!fxState || !racer) return;
+        if (!shouldEmitContactEdge(fxState, "oshi:cd_hint", Date.now(), 360)) return;
+        fxState.floaters.push({
+          x: racer.x,
+          y: racer.y - racer.r - 18,
+          vx: (fxState.fxRng() - 0.5) * 14,
+          vy: -52,
+          text: `⏳ ${cooldownLeft.toFixed(1)}s`,
+          size: 13,
+          life: 0,
+          maxLife: 0.55,
+        });
+      }
+
       // Unified stage pointer handler:
       // 1) Tappable soap bubble (ONLY interactive hazard!) -> pop early
-      // 2) Nearest racer -> 1A cute bounce (ZERO physics impact)
-      function handleWorldPointerDown(world, fxState, wx, wy) {
+      // 2) Scheme A racer selection: overlap priority locks Oshi first;
+      //    all racers get zero-cooldown 1A cute bounce + voice;
+      //    ONLY Oshi gets 4.0s-cooldown cheer boost physics during active race.
+      function handleWorldPointerDown(world, fxState, wx, wy, opts = {}) {
         if (!world || !fxState) return null;
 
         let bestBubble = null;
@@ -252,7 +320,7 @@
         for (const h of world.hazards) {
           if (h.type !== "soap_bubble" || h.state === "popped") continue;
           const d = Math.hypot(wx - h.curX, wy - h.curY);
-          const hitR = (Number(h.radius) || 52) * 1.45;
+          const hitR = (Number(h.radius) || 52) * 1.35;
           if (d <= hitR) {
             const prio = h.state === "carrying" ? d - 200 : d;
             if (prio < bestBubbleScore) {
@@ -271,16 +339,49 @@
         }
 
         let bestRacer = null;
-        let bestDist = Infinity;
+        // Scheme A overlap priority: check Oshi first within tap radius
         for (const r of world.racers) {
-          const d = Math.hypot(wx - r.x, wy - r.y);
-          if (d <= r.r * 1.85 && d < bestDist) {
-            bestDist = d;
+          if (!r.isOshi || r.carriedByBubbleId !== null) continue;
+          if (Math.hypot(wx - r.x, wy - r.y) <= r.r * 1.30) {
             bestRacer = r;
+            break;
+          }
+        }
+        if (!bestRacer) {
+          let bestDist = Infinity;
+          for (const r of world.racers) {
+            if (r.carriedByBubbleId !== null) continue;
+            const d = Math.hypot(wx - r.x, wy - r.y);
+            if (d <= r.r * 1.30 && d < bestDist) {
+              bestDist = d;
+              bestRacer = r;
+            }
           }
         }
         if (bestRacer) {
-          return triggerRacerTap1A(bestRacer, fxState);
+          const res = triggerRacerTap1A(bestRacer, fxState);
+          res.isOshi = !!bestRacer.isOshi;
+          res.cheerBoosted = false;
+          if (bestRacer.isOshi) {
+            const isRacing = opts && opts.isRacing !== undefined ? !!opts.isRacing : (world.simTime > 0);
+            if (isRacing && !bestRacer.finished && bestRacer.carriedByBubbleId === null && typeof applyOshiCheerBoost === "function") {
+              const cheerRes = applyOshiCheerBoost(
+                world,
+                bestRacer,
+                opts && opts.cheerConfig !== undefined ? opts.cheerConfig : 1,
+                (type, payload) => handleWorldEventFx(fxState, type, payload)
+              );
+              res.cheerBoosted = !!cheerRes.boosted;
+              res.cheerCooldownLeft = cheerRes.cooldownLeft;
+              res.cheerEffects = cheerRes.effects;
+              if (cheerRes.boosted) {
+                spawnOshiCheerFx(fxState, bestRacer, cheerRes);
+              } else if (cheerRes.cooldownLeft > 0) {
+                spawnOshiCooldownHintFx(fxState, bestRacer, cheerRes.cooldownLeft);
+              }
+            }
+          }
+          return res;
         }
         return null;
       }

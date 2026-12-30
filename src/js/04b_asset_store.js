@@ -308,25 +308,254 @@
           return writeRaw(state);
         }
 
-        function exportPack(includeData = true) {
-          const out = JSON.parse(JSON.stringify(state));
-          out.schema = includeData ? "yuzu-derby-pack-v1" : "yuzu-derby-manifest-v1";
-          out.exportedAt = new Date().toISOString();
-          if (!includeData) {
-            if (out.bgm) out.bgm = { ...out.bgm, dataUrl: undefined, hasData: !!state.bgm.dataUrl };
-            for (const cid of Object.keys(out.chars || {})) {
-              const e = out.chars[cid];
-              for (const k of ALL_IMAGE_SLOT_KEYS) {
-                if (e[k]) e[k] = { ...e[k], dataUrl: undefined, hasData: true };
+        const UNSAFE_JSON_STR_RE = new RegExp('["\\\\\\u0000-\\u001f\\uD800-\\uDFFF]');
+
+        function appendJsonValue(parts, val) {
+          if (val === null || val === undefined) {
+            parts.push("null");
+            return;
+          }
+          const t = typeof val;
+          if (t === "string") {
+            if (val.length > 4096 && val.startsWith("data:") && !UNSAFE_JSON_STR_RE.test(val)) {
+              parts.push('"', val, '"');
+            } else {
+              parts.push(JSON.stringify(val));
+            }
+            return;
+          }
+          if (t === "number") {
+            parts.push(Number.isFinite(val) ? String(val) : "null");
+            return;
+          }
+          if (t === "boolean") {
+            parts.push(val ? "true" : "false");
+            return;
+          }
+          if (Array.isArray(val)) {
+            parts.push("[");
+            for (let i = 0; i < val.length; i++) {
+              if (i > 0) parts.push(",");
+              const item = val[i];
+              if (item === undefined || typeof item === "function" || typeof item === "symbol") {
+                parts.push("null");
+              } else {
+                appendJsonValue(parts, item);
               }
-              if (e.voices) {
-                for (const ch of VOICE_CHANNELS) {
-                  e.voices[ch] = (e.voices[ch] || []).map((v) => ({ ...v, dataUrl: undefined, hasData: true }));
+            }
+            parts.push("]");
+            return;
+          }
+          if (t === "object") {
+            if (typeof val.toJSON === "function") {
+              appendJsonValue(parts, val.toJSON());
+              return;
+            }
+            parts.push("{");
+            const keys = Object.keys(val);
+            let wrote = false;
+            for (let i = 0; i < keys.length; i++) {
+              const k = keys[i];
+              const v = val[k];
+              if (v === undefined || typeof v === "function" || typeof v === "symbol") continue;
+              if (wrote) parts.push(",");
+              wrote = true;
+              parts.push(JSON.stringify(k), ":");
+              appendJsonValue(parts, v);
+            }
+            parts.push("}");
+            return;
+          }
+          parts.push("null");
+        }
+
+        function cloneMetaShallow(meta, includeData) {
+          if (!meta || typeof meta !== "object") return null;
+          if (includeData) return { ...meta };
+          const copy = { ...meta };
+          delete copy.dataUrl;
+          copy.hasData = !!(meta.dataUrl || meta.url);
+          return copy;
+        }
+
+        function buildPackObject(includeData = true) {
+          const outChars = {};
+          for (const cid of Object.keys(state.chars || {})) {
+            const src = state.chars[cid];
+            if (!src || typeof src !== "object") continue;
+            const dst = {};
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
+              dst[k] = src[k] ? cloneMetaShallow(src[k], includeData) : null;
+            }
+            dst.bondTitles = Array.isArray(src.bondTitles) ? src.bondTitles.slice() : null;
+            dst.touchLines = Array.isArray(src.touchLines) ? src.touchLines.slice() : null;
+            if (Array.isArray(src.altSprites)) {
+              dst.altSprites = src.altSprites.map((x) => cloneMetaShallow(x, includeData));
+            }
+            dst.voices = {};
+            for (const ch of VOICE_CHANNELS) {
+              const list = src.voices && Array.isArray(src.voices[ch]) ? src.voices[ch] : [];
+              dst.voices[ch] = list.map((v) => cloneMetaShallow(v, includeData));
+            }
+            outChars[cid] = dst;
+          }
+          return {
+            schema: includeData ? "yuzu-derby-pack-v1" : "yuzu-derby-manifest-v1",
+            updatedAt: state.updatedAt || new Date().toISOString(),
+            exportedAt: new Date().toISOString(),
+            bgm: state.bgm ? cloneMetaShallow(state.bgm, includeData) : null,
+            customCharacters: Array.isArray(state.customCharacters)
+              ? state.customCharacters.map((c) => ({ ...c }))
+              : [],
+            chars: outChars,
+          };
+        }
+
+        function objectToJsonBlob(obj, mimeType = "application/octet-stream") {
+          const parts = [];
+          appendJsonValue(parts, obj);
+          return new Blob(parts, { type: mimeType });
+        }
+
+        function estimateMetaBytes(meta) {
+          return meta ? ((meta.dataUrl ? meta.dataUrl.length : 0) + 320) : 4;
+        }
+
+        function getCharShortLabel(cid) {
+          const c = typeof getCharacterById === "function" ? getCharacterById(cid) : null;
+          return (c && (c.shortName || c.name)) || cid;
+        }
+
+        function planExportParts(maxPartBytes = 10 * 1024 * 1024) {
+          const limit = Math.max(64 * 1024, Number(maxPartBytes) || 10 * 1024 * 1024);
+          const items = [];
+
+          if (Array.isArray(state.customCharacters) && state.customCharacters.length > 0) {
+            items.push({ kind: "customCharacters", approxBytes: 1024 + state.customCharacters.length * 256, charId: null });
+          }
+          if (state.bgm) {
+            items.push({ kind: "bgm", approxBytes: estimateMetaBytes(state.bgm), charId: null });
+          }
+
+          for (const cid of Object.keys(state.chars || {})) {
+            const e = state.chars[cid];
+            if (!e || typeof e !== "object") continue;
+            const hasTitles = Array.isArray(e.bondTitles) && e.bondTitles.length >= 4;
+            const hasLines = Array.isArray(e.touchLines) && e.touchLines.length > 0;
+            if (hasTitles || hasLines) {
+              items.push({
+                kind: "meta",
+                charId: cid,
+                approxBytes: 256 + (hasTitles ? 256 : 0) + (hasLines ? e.touchLines.join("").length * 2 + 128 : 0),
+              });
+            }
+            for (const k of ALL_IMAGE_SLOT_KEYS) {
+              if (e[k]) {
+                items.push({ kind: "image", charId: cid, slot: k, approxBytes: estimateMetaBytes(e[k]) });
+              }
+            }
+            if (e.voices && typeof e.voices === "object") {
+              for (const ch of VOICE_CHANNELS) {
+                const list = Array.isArray(e.voices[ch]) ? e.voices[ch] : [];
+                for (let i = 0; i < list.length; i++) {
+                  const v = list[i];
+                  if (v) {
+                    items.push({ kind: "voice", charId: cid, channel: ch, clipId: v.id, approxBytes: estimateMetaBytes(v) });
+                  }
                 }
               }
             }
           }
-          return out;
+
+          const buckets = [];
+          let cur = null;
+          for (const it of items) {
+            if (!cur || (cur.items.length > 0 && cur.approxBytes + it.approxBytes > limit)) {
+              cur = { items: [], approxBytes: 0, charIdSet: new Set(), hasBgm: false, hasCustom: false };
+              buckets.push(cur);
+            }
+            cur.items.push(it);
+            cur.approxBytes += it.approxBytes;
+            if (it.charId) cur.charIdSet.add(it.charId);
+            if (it.kind === "bgm") cur.hasBgm = true;
+            if (it.kind === "customCharacters") cur.hasCustom = true;
+          }
+
+          if (buckets.length === 0) {
+            buckets.push({ items: [], approxBytes: 256, charIdSet: new Set(), hasBgm: false, hasCustom: false });
+          }
+
+          const total = buckets.length;
+          return buckets.map((b, idx) => {
+            const index = idx + 1;
+            const charIds = Array.from(b.charIdSet);
+            const names = charIds.slice(0, 4).map(getCharShortLabel);
+            if (charIds.length > 4) names.push(`等${charIds.length}人`);
+            const labelParts = [];
+            if (b.hasBgm) labelParts.push("BGM");
+            if (names.length > 0) labelParts.push(names.join("/"));
+            else if (b.hasCustom) labelParts.push("扩展角色");
+            else if (!b.hasBgm) labelParts.push("空包");
+            return {
+              index,
+              total,
+              approxBytes: b.approxBytes,
+              fileName: `yuzu-derby-pack-part${index}of${total}.json`,
+              charIds,
+              label: labelParts.join(" · "),
+              spec: { items: b.items },
+            };
+          });
+        }
+
+        function exportPartBlob(partPlan, mimeType = "application/octet-stream") {
+          const out = {
+            schema: "yuzu-derby-pack-part-v1",
+            partIndex: partPlan && partPlan.index ? partPlan.index : 1,
+            partTotal: partPlan && partPlan.total ? partPlan.total : 1,
+            updatedAt: state.updatedAt || new Date().toISOString(),
+            exportedAt: new Date().toISOString(),
+            customCharacters: [],
+            bgm: null,
+            chars: {},
+          };
+          const items = (partPlan && partPlan.spec && Array.isArray(partPlan.spec.items)) ? partPlan.spec.items : [];
+          for (const it of items) {
+            if (it.kind === "customCharacters") {
+              out.customCharacters = Array.isArray(state.customCharacters)
+                ? state.customCharacters.map((c) => ({ ...c }))
+                : [];
+            } else if (it.kind === "bgm") {
+              out.bgm = state.bgm ? cloneMetaShallow(state.bgm, true) : null;
+            } else if (it.charId && state.chars[it.charId]) {
+              const src = state.chars[it.charId];
+              if (!out.chars[it.charId]) out.chars[it.charId] = {};
+              const dst = out.chars[it.charId];
+              if (it.kind === "meta") {
+                if (Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) dst.bondTitles = src.bondTitles.slice();
+                if (Array.isArray(src.touchLines) && src.touchLines.length > 0) dst.touchLines = src.touchLines.slice();
+              } else if (it.kind === "image" && src[it.slot]) {
+                dst[it.slot] = cloneMetaShallow(src[it.slot], true);
+              } else if (it.kind === "voice") {
+                const list = src.voices && Array.isArray(src.voices[it.channel]) ? src.voices[it.channel] : [];
+                const clip = list.find((v) => v && v.id === it.clipId);
+                if (clip) {
+                  if (!dst.voices) dst.voices = {};
+                  if (!Array.isArray(dst.voices[it.channel])) dst.voices[it.channel] = [];
+                  dst.voices[it.channel].push(cloneMetaShallow(clip, true));
+                }
+              }
+            }
+          }
+          return objectToJsonBlob(out, mimeType);
+        }
+
+        function exportPack(includeData = true) {
+          return buildPackObject(includeData);
+        }
+
+        function exportPackBlob(includeData = true, mimeType = "application/octet-stream") {
+          return objectToJsonBlob(buildPackObject(includeData), mimeType);
         }
 
         async function importPack(parsed) {
@@ -342,9 +571,41 @@
             }
             for (const cid of Object.keys(parsed.chars)) {
               const src = parsed.chars[cid];
+              if (!src || typeof src !== "object") continue;
               const dst = ensureCharEntry(cid);
               if (Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) dst.bondTitles = src.bondTitles.slice(0, 4);
               if (Array.isArray(src.touchLines) && src.touchLines.length > 0) dst.touchLines = src.touchLines.slice();
+            }
+          } else if (parsed.schema === "yuzu-derby-pack-part-v1") {
+            // Non-destructive slot-level merge for mobile split-volume imports
+            for (const spec of parsed.customCharacters || []) {
+              if (spec && spec.id && spec.name && !state.customCharacters.some((x) => x.id === spec.id)) {
+                state.customCharacters.push(spec);
+              }
+            }
+            if (parsed.bgm) {
+              state.bgm = parsed.bgm;
+            }
+            for (const cid of Object.keys(parsed.chars)) {
+              const src = parsed.chars[cid];
+              if (!src || typeof src !== "object") continue;
+              const dst = ensureCharEntry(cid);
+              for (const k of ALL_IMAGE_SLOT_KEYS) {
+                if (src[k]) dst[k] = src[k];
+              }
+              if (Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) dst.bondTitles = src.bondTitles.slice(0, 4);
+              if (Array.isArray(src.touchLines) && src.touchLines.length > 0) dst.touchLines = src.touchLines.slice();
+              if (src.voices && typeof src.voices === "object") {
+                for (const ch of VOICE_CHANNELS) {
+                  const incoming = Array.isArray(src.voices[ch]) ? src.voices[ch] : [];
+                  for (const clip of incoming) {
+                    if (!clip) continue;
+                    const existingIdx = clip.id ? dst.voices[ch].findIndex((x) => x && x.id === clip.id) : -1;
+                    if (existingIdx >= 0) dst.voices[ch][existingIdx] = clip;
+                    else dst.voices[ch].push(clip);
+                  }
+                }
+              }
             }
           } else {
             state = {
@@ -357,7 +618,10 @@
           }
           AudioBus.clearDecodedCache();
           hydrateAllIntoRoster();
-          await writeRaw(state);
+          const ok = await writeRaw(state);
+          if (!ok) {
+            throw new Error("写入浏览器本地存储失败，可能存储空间不足");
+          }
           return getStats();
         }
 
@@ -424,6 +688,9 @@
           setBgm,
           clearAll,
           exportPack,
+          exportPackBlob,
+          planExportParts,
+          exportPartBlob,
           importPack,
           getStats,
           hydrateAllIntoRoster,

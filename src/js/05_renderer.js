@@ -693,15 +693,47 @@
           tapWobble = Math.sin(p * Math.PI * 4) * 0.28 * (1 - p) * (r.tapFxDir || 1);
           tapScale = 1 + Math.sin(p * Math.PI) * 0.14;
         }
+        const rad = r.r || RACER_RADIUS;
+        if (r.isOshi && r.cheerBoostTimer > 0) {
+          const pulse = 0.72 + 0.28 * Math.sin(simTime * 22);
+          ctx.save();
+          const auraR = rad * (1.42 + 0.10 * Math.sin(simTime * 18));
+          const auraG = ctx.createRadialGradient(0, 0, rad * 0.45, 0, 0, auraR);
+          auraG.addColorStop(0, "rgba(253, 224, 71, 0.36)");
+          auraG.addColorStop(0.65, "rgba(251, 113, 133, 0.26)");
+          auraG.addColorStop(1, "rgba(251, 113, 133, 0)");
+          ctx.fillStyle = auraG;
+          ctx.beginPath();
+          ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(253, 224, 71, ${(0.75 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 1.28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(0.82 * pulse).toFixed(2)})`;
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = "round";
+          const offsets = [-rad * 0.6, 0, rad * 0.6];
+          for (let i = 0; i < offsets.length; i++) {
+            const ox = offsets[i];
+            const y0 = -rad * (i === 1 ? 1.25 : 1.08);
+            const y1 = -rad * (i === 1 ? 2.3 : 2.0);
+            ctx.beginPath();
+            ctx.moveTo(ox, y0);
+            ctx.lineTo(ox, y1);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
         ctx.translate(0, tapHopY);
-        ctx.rotate(tapWobble + (r.angle || 0) * 0.12);
+        ctx.rotate(tapWobble + (r.angle || 0));
         const sq = r.squash || 0;
         ctx.scale(tapScale * (1 + sq * 0.6), tapScale * (1 - sq * 0.45));
 
         const char = r.char || {};
         const mainColor = char.color || "#ec4899";
         const hairColor = char.hairColor || mainColor;
-        const rad = r.r || RACER_RADIUS;
         const isSlimed = !!(r.inSlime || r.slimeCoatTimer > 0);
 
         const usingSlimeDiff = !!(isSlimed && char.slimeDiffSprite && char.slimeDiffSprite.complete && char.slimeDiffSprite.naturalWidth > 0);
@@ -816,10 +848,33 @@
         ctx.fillStyle = r.isOshi ? "rgba(245, 158, 11, 0.96)" : "rgba(45, 38, 56, 0.78)";
         drawRoundedRect(ctx, r.x - tw * 0.5, ny - 9, tw, 18, 9);
         ctx.fill();
+        if (r.isOshi && !r.finished && simTime > 0 && !(r.cheerCooldown > 0)) {
+          ctx.strokeStyle = `rgba(254, 240, 138, ${(0.65 + 0.35 * Math.sin(simTime * 7)).toFixed(2)})`;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(tagText, r.x, ny + 0.5);
+
+        if (r.isOshi && !r.finished && simTime > 0 && r.cheerCooldown > 0) {
+          const frac = Math.max(0, Math.min(1, 1 - r.cheerCooldown / (r.cheerCooldownMax || 4.0)));
+          const barX = r.x - tw * 0.5;
+          const barY = ny + 10.5;
+          const barH = 3.5;
+          ctx.fillStyle = "rgba(30, 27, 46, 0.55)";
+          drawRoundedRect(ctx, barX, barY, tw, barH, 2);
+          ctx.fill();
+          if (frac > 0.02) {
+            const bg = ctx.createLinearGradient(barX, barY, barX + tw, barY);
+            bg.addColorStop(0, "#fb7185");
+            bg.addColorStop(1, "#fde047");
+            ctx.fillStyle = bg;
+            drawRoundedRect(ctx, barX, barY, tw * frac, barH, 2);
+            ctx.fill();
+          }
+        }
 
         if (r.isOshi && r.bondTitle) {
           const bt = `「${r.bondTitle}」`;

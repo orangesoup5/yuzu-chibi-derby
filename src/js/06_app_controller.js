@@ -778,16 +778,159 @@
         });
       }
 
-      function triggerJsonDownload(filename, obj) {
-        const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+      const activeExportUrls = new Map();
+
+      function nextUiTick() {
+        return new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      function registerExportBlobUrl(slotKey, blob) {
+        const key = String(slotKey || "default");
+        const prev = activeExportUrls.get(key);
+        if (prev && typeof URL !== "undefined" && URL.revokeObjectURL) {
+          try { URL.revokeObjectURL(prev); } catch (_) {}
+        }
         const url = URL.createObjectURL(blob);
+        activeExportUrls.set(key, url);
+        return url;
+      }
+
+      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+        window.addEventListener("beforeunload", () => {
+          for (const url of activeExportUrls.values()) {
+            try { URL.revokeObjectURL(url); } catch (_) {}
+          }
+          activeExportUrls.clear();
+        });
+      }
+
+      function renderPersistentExportLink(slotKey, filename, url, sizeBytes) {
+        const wrap = el("wsExportLinks");
+        if (!wrap) return;
+        wrap.classList.remove("is-hidden");
+        const rowId = `wsExpLink_${String(slotKey || "default").replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+        let row = typeof document !== "undefined" ? document.getElementById(rowId) : null;
+        if (!row) {
+          row = document.createElement("div");
+          row.id = rowId;
+          row.className = "ws-export-link-row";
+          wrap.appendChild(row);
+        }
+        const mb = ((Number(sizeBytes) || 0) / (1024 * 1024)).toFixed(2);
+        row.innerHTML = `<a href="${escHtml(url)}" download="${escHtml(filename)}" rel="noopener">📎 手动保存 ${escHtml(filename)}（${mb} MB）</a>`;
+      }
+
+      function triggerBlobDownload(filename, blob, slotKey = filename) {
+        const url = registerExportBlobUrl(slotKey, blob);
+        renderPersistentExportLink(slotKey, filename, url, blob.size);
         const a = document.createElement("a");
         a.href = url;
         a.download = filename;
+        a.rel = "noopener";
+        a.style.display = "none";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return url;
+      }
+
+      function triggerJsonDownload(filename, obj) {
+        const blob = new Blob([JSON.stringify(obj)], { type: "application/octet-stream" });
+        return triggerBlobDownload(filename, blob, filename);
+      }
+
+      async function shareBlobFile(filename, blob) {
+        if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof File === "undefined") {
+          return { shared: false, reason: "unsupported" };
+        }
+        const candidates = [
+          new File([blob], filename, { type: "application/json" }),
+          new File([blob], filename, { type: "text/plain" }),
+        ];
+        for (const file of candidates) {
+          if (typeof navigator.canShare === "function") {
+            let can = false;
+            try { can = navigator.canShare({ files: [file] }); } catch (_) { can = false; }
+            if (!can) continue;
+          }
+          try {
+            await navigator.share({ files: [file], title: filename });
+            return { shared: true, reason: "ok" };
+          } catch (err) {
+            if (err && err.name === "AbortError") {
+              return { shared: false, reason: "cancelled" };
+            }
+          }
+        }
+        return { shared: false, reason: "unsupported" };
+      }
+
+      function renderSplitExportList(plans) {
+        const listEl = el("wsSplitExportList");
+        if (!listEl) return;
+        listEl.classList.remove("is-hidden");
+        listEl.innerHTML = plans.map((p, idx) => {
+          const mb = (p.approxBytes / (1024 * 1024)).toFixed(2);
+          return `<div class="ws-split-row">
+            <div class="ws-split-meta">
+              <strong>卷 ${p.index}/${p.total}（约 ${mb} MB）</strong>
+              <span>${escHtml(p.label)}</span>
+            </div>
+            <div class="ws-split-actions">
+              <button type="button" class="ws-mini-act-btn" data-split-dl="${idx}">⬇ 下载</button>
+              <button type="button" class="ws-mini-act-btn" data-split-share="${idx}">📤 分享</button>
+            </div>
+          </div>`;
+        }).join("");
+
+        listEl.querySelectorAll("[data-split-dl]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const plan = plans[Number(btn.getAttribute("data-split-dl"))];
+            if (!plan) return;
+            const status = el("wsPackStatus");
+            try {
+              if (status) status.textContent = `⏳ 正在生成分卷 ${plan.index}/${plan.total}：${plan.fileName}...`;
+              await nextUiTick();
+              const blob = AssetStore.exportPartBlob(plan, "application/octet-stream");
+              triggerBlobDownload(plan.fileName, blob, `split_${plan.index}`);
+              btn.classList.add("is-done");
+              btn.textContent = "✅ 已触发";
+              if (status) {
+                status.textContent = `✅ 分卷 ${plan.index}/${plan.total} 已生成（${(blob.size / (1024 * 1024)).toFixed(2)} MB）。若未弹出下载，请点下方手动保存链接。`;
+              }
+            } catch (err) {
+              if (status) status.textContent = `❌ 分卷 ${plan.index}/${plan.total} 导出失败：${err.message}`;
+            }
+          });
+        });
+
+        listEl.querySelectorAll("[data-split-share]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const plan = plans[Number(btn.getAttribute("data-split-share"))];
+            if (!plan) return;
+            const status = el("wsPackStatus");
+            try {
+              if (status) status.textContent = `⏳ 正在准备分享分卷 ${plan.index}/${plan.total}...`;
+              await nextUiTick();
+              const blob = AssetStore.exportPartBlob(plan, "application/json");
+              const res = await shareBlobFile(plan.fileName, blob);
+              if (res.shared) {
+                btn.classList.add("is-done");
+                btn.textContent = "✅ 已分享";
+                if (status) status.textContent = `✅ 已通过系统分享分卷 ${plan.index}/${plan.total}（${plan.fileName}）。`;
+              } else if (res.reason === "cancelled") {
+                if (status) status.textContent = `已取消分享分卷 ${plan.index}/${plan.total}。`;
+              } else {
+                triggerBlobDownload(plan.fileName, new Blob([blob], { type: "application/octet-stream" }), `split_${plan.index}`);
+                btn.classList.add("is-done");
+                btn.textContent = "✅ 已转下载";
+                if (status) status.textContent = `ℹ 当前浏览器不支持系统分享，已为分卷 ${plan.index}/${plan.total} 生成手动下载链接。`;
+              }
+            } catch (err) {
+              if (status) status.textContent = `❌ 分卷 ${plan.index}/${plan.total} 分享失败：${err.message}`;
+            }
+          });
+        });
       }
 
       function renderWorkshop() {
@@ -1072,13 +1215,23 @@
         if (drawer) drawer.classList.remove("is-hidden");
       }
 
+      function getOshiCheerConfig(save) {
+        return resolveOshiCheerParams({
+          dashLevel: save && save.cheerDashLevel ? save.cheerDashLevel : 1,
+          rescueLevel: save && save.cheerRescueLevel ? save.cheerRescueLevel : 1,
+        });
+      }
+
       function bindCanvasPointer() {
         const canvas = el("derbyCanvas");
         if (!canvas) return;
         canvas.addEventListener("pointerdown", (ev) => {
           if (!appState.world) return;
           const p = clientToWorld(canvas, appState.camState, ev.clientX, ev.clientY);
-          handleWorldPointerDown(appState.world, appState.fxState, p.x, p.y);
+          handleWorldPointerDown(appState.world, appState.fxState, p.x, p.y, {
+            isRacing: appState.phase === "racing",
+            cheerConfig: getOshiCheerConfig(appState.save),
+          });
         });
       }
 
@@ -1300,25 +1453,83 @@
           await AssetStore.setBgm(null);
           renderWorkshopAudioPane(AudioBus.getTelemetry());
         });
-        el("btnWsExportFull")?.addEventListener("click", () => {
-          triggerJsonDownload("yuzu-derby-assets-pack.json", AssetStore.exportPack(true));
-          el("wsPackStatus").textContent = "✅ 已导出完整配装包 JSON（含图片/语音数据）。";
+        el("btnWsExportFull")?.addEventListener("click", async () => {
+          const status = el("wsPackStatus");
+          try {
+            if (status) status.textContent = "⏳ 正在分片打包完整配装包，请稍候...";
+            await nextUiTick();
+            const blob = AssetStore.exportPackBlob(true, "application/octet-stream");
+            triggerBlobDownload("yuzu-derby-assets-pack.json", blob, "full");
+            const mb = (blob.size / (1024 * 1024)).toFixed(2);
+            if (status) {
+              status.textContent = `✅ 已生成完整配装包（${mb} MB）。若手机拦截自动下载，请点下方手动保存链接，或改用「手机安全分卷导出 / 系统分享」。`;
+            }
+          } catch (err) {
+            if (status) status.textContent = `❌ 导出失败：${err.message}。请改用「手机安全分卷导出」！`;
+          }
         });
-        el("btnWsExportManifest")?.addEventListener("click", () => {
-          triggerJsonDownload("yuzu-derby-manifest.json", AssetStore.exportPack(false));
-          el("wsPackStatus").textContent = "✅ 已导出轻量清单元数据 JSON。";
+        el("btnWsExportSplit")?.addEventListener("click", () => {
+          const status = el("wsPackStatus");
+          try {
+            const plans = AssetStore.planExportParts(10 * 1024 * 1024);
+            renderSplitExportList(plans);
+            const totalMb = plans.reduce((acc, p) => acc + p.approxBytes, 0) / (1024 * 1024);
+            if (status) {
+              status.textContent = `🧩 已规划 ${plans.length} 卷（合计约 ${totalMb.toFixed(2)} MB）。请按顺序逐卷点击下载或分享，可大幅避免手机浏览器内存报错。`;
+            }
+          } catch (err) {
+            if (status) status.textContent = `❌ 分卷规划失败：${err.message}`;
+          }
+        });
+        el("btnWsShareFull")?.addEventListener("click", async () => {
+          const status = el("wsPackStatus");
+          try {
+            if (status) status.textContent = "⏳ 正在打包完整配装包以调起系统分享...";
+            await nextUiTick();
+            const blob = AssetStore.exportPackBlob(true, "application/json");
+            const res = await shareBlobFile("yuzu-derby-assets-pack.json", blob);
+            if (res.shared) {
+              if (status) status.textContent = "✅ 已调起系统分享/存到文件面板！";
+            } else if (res.reason === "cancelled") {
+              if (status) status.textContent = "已取消系统分享。";
+            } else {
+              triggerBlobDownload("yuzu-derby-assets-pack.json", new Blob([blob], { type: "application/octet-stream" }), "full");
+              if (status) status.textContent = "ℹ 当前浏览器不支持直接分享大文件，已转为生成手动下载链接；若仍失败请用「手机安全分卷导出」。";
+            }
+          } catch (err) {
+            if (status) status.textContent = `❌ 分享失败：${err.message}。请改用「手机安全分卷导出」！`;
+          }
+        });
+        el("btnWsExportManifest")?.addEventListener("click", async () => {
+          const status = el("wsPackStatus");
+          try {
+            const blob = AssetStore.exportPackBlob(false, "application/octet-stream");
+            triggerBlobDownload("yuzu-derby-manifest.json", blob, "manifest");
+            if (status) status.textContent = `✅ 已导出轻量清单元数据 JSON（${(blob.size / 1024).toFixed(1)} KB）。`;
+          } catch (err) {
+            if (status) status.textContent = `❌ 导出清单失败：${err.message}`;
+          }
         });
         el("inpWsImportPack")?.addEventListener("change", async (ev) => {
-          const f = ev.target.files && ev.target.files[0];
-          if (!f) return;
+          const files = Array.from((ev.target.files) || []).sort((a, b) => a.name.localeCompare(b.name));
+          if (files.length === 0) return;
+          const status = el("wsPackStatus");
           try {
-            const parsed = JSON.parse(await f.text());
-            const st = await AssetStore.importPack(parsed);
+            let lastStats = null;
+            for (let i = 0; i < files.length; i++) {
+              const f = files[i];
+              if (status) status.textContent = `⏳ 正在导入 (${i + 1}/${files.length})：${f.name}...`;
+              await nextUiTick();
+              const parsed = JSON.parse(await f.text());
+              lastStats = await AssetStore.importPack(parsed);
+            }
             syncHudUI();
             renderWorkshopPackPane();
-            el("wsPackStatus").textContent = `✅ 导入成功：${st.baseImageCount} 张基础图、${st.exprImageCount} 张表情图、${st.voiceCount} 条语音！`;
+            if (status && lastStats) {
+              status.textContent = `✅ 已导入 ${files.length} 个文件：基础图 ${lastStats.baseImageCount} 张、表情图 ${lastStats.exprImageCount} 张、语音 ${lastStats.voiceCount} 条！`;
+            }
           } catch (err) {
-            el("wsPackStatus").textContent = `❌ 导入失败：${err.message}`;
+            if (status) status.textContent = `❌ 导入失败：${err.message}`;
           } finally {
             ev.target.value = "";
           }
@@ -1442,6 +1653,12 @@
         createMatchWorld,
         stepMatchWorld,
         popSoapBubble,
+        OSHI_CHEER_COOLDOWN_SEC,
+        OSHI_CHEER_BASE_CONFIG,
+        OSHI_PASSIVE_ESCORT,
+        resolveOshiCheerParams,
+        applyOshiCheerBoost,
+        getOshiCheerConfig,
         getSortedStandings,
         createFxState,
         triggerRacerTap1A,

@@ -46,7 +46,7 @@
         const stats = {
           totalVoicesFired: 0,
           channelCounts: { tap: 0, hazard: 0, tick: 0, win: 0, touch: 0 },
-          seCounts: { bubble_pop: 0, mushroom: 0, portal: 0, unstuck: 0 },
+          seCounts: { bubble_pop: 0, mushroom: 0, portal: 0, unstuck: 0, cheer_boost: 0 },
           lastEvent: null,
           lastEvents: [],
           limiterThresholdDb: -1.5,
@@ -341,6 +341,15 @@
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
             osc.connect(gain); gain.connect(seBus);
             osc.start(now); osc.stop(now + 0.2);
+          } else if (type === "cheer_boost") {
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(660, now);
+            osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.13);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+            osc.connect(gain); gain.connect(seBus);
+            osc.start(now); osc.stop(now + 0.18);
           } else if (type === "unstuck") {
             osc.type = "sine";
             osc.frequency.setValueAtTime(520, now);

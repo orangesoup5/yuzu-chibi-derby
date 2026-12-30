@@ -28,7 +28,7 @@
     <main class="stage-wrap" id="stageWrap">
       <canvas id="derbyCanvas" width="720" height="1280"></canvas>
 
-      <div class="stage-tip-pill" id="stageTipPill">点选手萌跳互动 · 点肥皂泡提前戳破</div>
+      <div class="stage-tip-pill" id="stageTipPill">点我推应援加速(4s冷却) · 点对手萌跳 · 点泡泡戳破</div>
       <div class="director-badge is-hidden" id="directorBadge">🎬 智能导播</div>
 
       <aside class="live-rank-strip" id="liveRankStrip" aria-label="实时名次">
@@ -327,12 +327,16 @@
               <div class="ws-card-title">📦 配装包导入与导出</div>
               <div class="ws-btn-col">
                 <button type="button" class="ws-action-btn primary" id="btnWsExportFull">📦 导出完整配装包 (JSON 含素材)</button>
+                <button type="button" class="ws-action-btn" id="btnWsExportSplit">🧩 手机安全分卷导出（每卷≤10MB，防网页错误）</button>
+                <button type="button" class="ws-action-btn" id="btnWsShareFull">📤 手机系统分享/存到文件（完整包）</button>
                 <button type="button" class="ws-action-btn" id="btnWsExportManifest">📋 仅导出清单元数据 (轻量 JSON)</button>
-                <label class="ws-file-btn block" for="inpWsImportPack">📥 导入配装包 JSON</label>
-                <input type="file" id="inpWsImportPack" accept="application/json,.json" class="is-hidden" />
+                <label class="ws-file-btn block" for="inpWsImportPack">📥 导入配装包 / 分卷 JSON（支持多选）</label>
+                <input type="file" id="inpWsImportPack" accept="application/json,.json" multiple class="is-hidden" />
                 <button type="button" class="ws-action-btn danger" id="btnWsClearAll">🗑 清空全部导入素材（连点2次确认）</button>
               </div>
               <div class="info-note" id="wsPackStatus" style="margin-top:8px;">就绪：素材通过浏览器 IndexedDB 本地持久化，刷新不丢失。</div>
+              <div id="wsExportLinks" class="ws-export-links is-hidden"></div>
+              <div id="wsSplitExportList" class="ws-split-list is-hidden"></div>
             </div>
           </div>
         </div>
