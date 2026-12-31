@@ -79,6 +79,9 @@
         // Pooled DOM state for left vertical race progress rail
         progressNodesById: new Map(),
         pooledWorldSeed: -1,
+        // Home screen pseudo-random 4-choice expression swap state
+        homeOshiExprKey: "normal",
+        homeOshiExprDeck: { charId: null, queue: [], lastKey: "normal" },
         // Live background race updates inside result modal after skipping wait
         resultLive: {
           active: false,
@@ -87,12 +90,30 @@
           orderKey: "",
           rowsById: new Map(),
         },
+        // First-time onboarding tutorial state (Q15)
+        tutorial: {
+          active: false,
+          isReplay: false,
+          onboardingPicker: false,
+          stage: "idle", // "idle" | "await_cheer" | "prompt_cheer" | "await_bubble" | "prompt_bubble" | "free_sprint" | "done"
+          timeScale: 1,
+          targetTimeScale: 1,
+          uiTime: 0,
+          promptElapsedSec: 0,
+          bubbleDelaySec: 0,
+          toastTimer: 0,
+          nudgePulse: 0,
+          cheerDone: false,
+          bubblePopped: false,
+          lastResultNote: "",
+        },
       };
 
       appState.currentTrack = getTrackById(appState.save.trackId);
       AudioBus.configureFromSave(appState.save);
 
       function isSpeedToggleUnlocked() {
+        if (appState.tutorial && appState.tutorial.active) return false;
         return (Number(appState.save.completedMatches) || 0) >= 2;
       }
 
@@ -127,11 +148,87 @@
         }
       }
 
+      function getCharExprDataUrl(char, exprKey = "normal") {
+        if (!char) return null;
+        const urls = char.exprDataUrls || null;
+        return (urls && urls[exprKey]) || (urls && urls.normal) || char.chibiDataUrl || null;
+      }
+
+      function resetHomeOshiExpr(charId = null) {
+        const targetId = charId || (appState.save && appState.save.oshiId) || null;
+        appState.homeOshiExprKey = "normal";
+        appState.homeOshiExprDeck = { charId: targetId, queue: [], lastKey: "normal" };
+      }
+
+      function pickNextHomeOshiExpr(charId, rng = null) {
+        const char = getCharacterById(charId);
+        const urls = (char && char.exprDataUrls) || {};
+        const keys = EXPR_SLOT_META
+          .map((m) => m.exprKey)
+          .filter((k) => !!urls[k]);
+        if (keys.length === 0) {
+          appState.homeOshiExprKey = "normal";
+          return "normal";
+        }
+        if (keys.length === 1) {
+          appState.homeOshiExprKey = keys[0];
+          return keys[0];
+        }
+        const deck = appState.homeOshiExprDeck;
+        if (!deck || deck.charId !== char.id) {
+          appState.homeOshiExprDeck = {
+            charId: char.id,
+            queue: [],
+            lastKey: appState.homeOshiExprKey || "normal",
+          };
+        }
+        const activeDeck = appState.homeOshiExprDeck;
+        activeDeck.queue = activeDeck.queue.filter((k) => keys.includes(k));
+        if (activeDeck.queue.length === 0) {
+          const sample = typeof rng === "function" ? rng : Math.random;
+          const nextQueue = keys.slice();
+          for (let i = nextQueue.length - 1; i > 0; i--) {
+            const r = Math.max(0, Math.min(0.999999999, Number(sample()) || 0));
+            const j = Math.floor(r * (i + 1));
+            const tmp = nextQueue[i];
+            nextQueue[i] = nextQueue[j];
+            nextQueue[j] = tmp;
+          }
+          if (nextQueue.length > 1 && nextQueue[nextQueue.length - 1] === activeDeck.lastKey) {
+            const r = Math.max(0, Math.min(0.999999999, Number(sample()) || 0));
+            const swapIdx = Math.floor(r * (nextQueue.length - 1));
+            const lastIdx = nextQueue.length - 1;
+            const tmp = nextQueue[lastIdx];
+            nextQueue[lastIdx] = nextQueue[swapIdx];
+            nextQueue[swapIdx] = tmp;
+          }
+          activeDeck.queue = nextQueue;
+        }
+        const nextKey = activeDeck.queue.pop();
+        activeDeck.lastKey = nextKey;
+        appState.homeOshiExprKey = nextKey;
+        return nextKey;
+      }
+
+      function onHomeOshiAvatarClick(rng = null) {
+        const oid = appState.save.oshiId;
+        playSelectOshiVoice(oid);
+        const exprKey = pickNextHomeOshiExpr(oid, rng);
+        renderHomeScreen();
+        return { charId: oid, exprKey };
+      }
+
       function renderHomeScreen() {
         const oshi = getCharacterById(appState.save.oshiId);
         const wm = getWorkMeta(oshi.workId);
         const collectProg = getCollectionProgress(appState.save);
         const coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0));
+
+        if (appState.homeOshiExprDeck.charId && appState.homeOshiExprDeck.charId !== oshi.id) {
+          resetHomeOshiExpr(oshi.id);
+        } else if (!appState.homeOshiExprDeck.charId) {
+          appState.homeOshiExprDeck.charId = oshi.id;
+        }
 
         const coinsBtn = el("btnHomeCoins");
         if (coinsBtn) {
@@ -150,8 +247,9 @@
 
         const visual = el("homeOshiVisual");
         if (visual) {
-          if (oshi.chibiDataUrl) {
-            visual.innerHTML = `<img src="${escHtml(oshi.chibiDataUrl)}" alt="${escHtml(oshi.name)}" class="home-oshi-img" />`;
+          const homeSpriteUrl = getCharExprDataUrl(oshi, appState.homeOshiExprKey);
+          if (homeSpriteUrl) {
+            visual.innerHTML = `<img src="${escHtml(homeSpriteUrl)}" alt="${escHtml(oshi.name)}" class="home-oshi-img" />`;
           } else {
             visual.innerHTML = `<span class="home-oshi-fallback" style="background:${escHtml(oshi.color)}">${escHtml(oshi.emblem)}</span>`;
           }
@@ -291,6 +389,12 @@
           if (t1) tasks.push(t1);
           const t2 = waitForImageElementReady(ch.slimeDiffSprite);
           if (t2) tasks.push(t2);
+          if (ch.exprSprites && typeof ch.exprSprites === "object") {
+            for (const m of EXPR_SLOT_META) {
+              const tExpr = waitForImageElementReady(ch.exprSprites[m.exprKey]);
+              if (tExpr) tasks.push(tExpr);
+            }
+          }
         }
 
         if (canPreloadAudio()) {
@@ -342,9 +446,19 @@
           const tImg = waitForImageElementReady(img);
           if (tImg) tasks.push(tImg);
         }
+        const oid = appState.save && appState.save.oshiId;
+        const oshi = oid ? getCharacterById(oid) : null;
+        if (oshi && oshi.exprDataUrls && typeof Image !== "undefined") {
+          for (const m of EXPR_SLOT_META) {
+            const url = oshi.exprDataUrls[m.exprKey];
+            if (!url) continue;
+            const img = new Image();
+            img.src = url;
+            const tExpr = waitForImageElementReady(img);
+            if (tExpr) tasks.push(tExpr);
+          }
+        }
         if (canPreloadAudio()) {
-          const oid = appState.save && appState.save.oshiId;
-          const oshi = oid ? getCharacterById(oid) : null;
           if (oshi) {
             const hasTouch = !!(oshi.voices && Array.isArray(oshi.voices.touch) && oshi.voices.touch.length > 0);
             const clip = AudioBus.peekNextPoolClip(oid, hasTouch ? "touch" : "tap");
@@ -606,6 +720,138 @@
         }
       }
 
+      function setTutorialBanner(visible, title = "", sub = "", variant = "") {
+        const banner = el("tutorialPromptBanner");
+        const titleEl = el("tutorialPromptTitle");
+        const subEl = el("tutorialPromptSub");
+        if (!banner) return;
+        if (!visible) {
+          banner.classList.add("is-hidden");
+          banner.classList.remove("is-bubble", "is-celebrate", "is-nudge");
+          banner.setAttribute("aria-hidden", "true");
+          return;
+        }
+        if (titleEl) titleEl.textContent = title;
+        if (subEl) subEl.textContent = sub;
+        banner.classList.remove("is-hidden", "is-bubble", "is-celebrate");
+        if (variant === "bubble") banner.classList.add("is-bubble");
+        else if (variant === "celebrate") banner.classList.add("is-celebrate");
+        banner.setAttribute("aria-hidden", "false");
+      }
+
+      function triggerTutorialBannerNudge() {
+        appState.tutorial.nudgePulse = 1.0;
+        const banner = el("tutorialPromptBanner");
+        if (!banner || banner.classList.contains("is-hidden")) return;
+        banner.classList.remove("is-nudge");
+        if (typeof banner.offsetWidth === "number") void banner.offsetWidth;
+        banner.classList.add("is-nudge");
+      }
+
+      function resetTutorialState() {
+        const tut = appState.tutorial;
+        tut.active = false;
+        tut.isReplay = false;
+        tut.onboardingPicker = false;
+        tut.stage = "idle";
+        tut.timeScale = 1;
+        tut.targetTimeScale = 1;
+        tut.uiTime = 0;
+        tut.promptElapsedSec = 0;
+        tut.bubbleDelaySec = 0;
+        tut.toastTimer = 0;
+        tut.nudgePulse = 0;
+        tut.cheerDone = false;
+        tut.bubblePopped = false;
+        setTutorialBanner(false);
+      }
+
+      function getTutorialSpotlightOverlay() {
+        const tut = appState.tutorial;
+        if (!tut || !tut.active || !appState.world || appState.phase !== "racing") return null;
+        if (tut.stage === "prompt_cheer") {
+          const oshi = appState.world.racers.find((r) => r.isOshi && !r.finished);
+          if (!oshi) return null;
+          return {
+            active: true,
+            mode: "prompt_cheer",
+            targetX: oshi.x,
+            targetY: oshi.y,
+            radius: 68,
+            uiTime: tut.uiTime,
+            nudgePulse: tut.nudgePulse,
+          };
+        }
+        if (tut.stage === "prompt_bubble") {
+          const bubble = appState.world.hazards.find((h) => h.type === "soap_bubble" && h.tutorialOshiOnly && h.state === "carrying");
+          if (!bubble) return null;
+          return {
+            active: true,
+            mode: "prompt_bubble",
+            targetX: bubble.curX,
+            targetY: bubble.curY,
+            radius: (Number(bubble.radius) || 56) + 26,
+            uiTime: tut.uiTime,
+            nudgePulse: tut.nudgePulse,
+          };
+        }
+        return null;
+      }
+
+      function stepTutorialFlow(rawDt) {
+        const tut = appState.tutorial;
+        if (!tut || !tut.active || !appState.world) return;
+        const dt = Math.max(0, Number.isFinite(rawDt) ? rawDt : 0);
+        tut.uiTime += dt;
+        if (tut.nudgePulse > 0) {
+          tut.nudgePulse = Math.max(0, tut.nudgePulse - dt * 2.2);
+        }
+
+        if (tut.toastTimer > 0) {
+          tut.toastTimer = Math.max(0, tut.toastTimer - dt);
+          if (tut.toastTimer <= 0 && (tut.stage === "await_bubble" || tut.stage === "free_sprint")) {
+            setTutorialBanner(false);
+          }
+        }
+
+        const oshi = appState.world.racers.find((r) => r.isOshi);
+        if (!oshi) return;
+
+        if (tut.stage === "await_cheer") {
+          if (appState.world.simTime >= 1.25 && oshi.y >= 460 && !oshi.finished && !isRacerCaptured(oshi)) {
+            oshi.cheerCooldown = 0;
+            tut.stage = "prompt_cheer";
+            tut.promptElapsedSec = 0;
+            tut.targetTimeScale = 0.10;
+            tut.timeScale = 0.10;
+            setTutorialBanner(true, "💖 点击你的主推，发动应援冲刺！", "极慢动作引导 · 点击高亮圈内角色", "cheer");
+          }
+        } else if (tut.stage === "prompt_cheer") {
+          tut.promptElapsedSec += dt;
+          if (tut.promptElapsedSec > 3.0 && oshi.y >= 1150) {
+            tut.targetTimeScale = 0.02;
+          }
+        } else if (tut.stage === "await_bubble") {
+          if (oshi.carriedByBubbleId === "tut_bubble_main") {
+            tut.bubbleDelaySec += dt;
+            if (tut.bubbleDelaySec >= 0.22) {
+              tut.stage = "prompt_bubble";
+              tut.promptElapsedSec = 0;
+              tut.targetTimeScale = 0.08;
+              tut.timeScale = 0.08;
+              setTutorialBanner(true, "🫧 被肥皂泡卷走了！快点击戳破脱困！", "极慢动作引导 · 点击泡泡即可戳破", "bubble");
+            }
+          }
+        }
+
+        // Smoothly lerp timeScale back when exiting slow motion
+        if (tut.targetTimeScale > tut.timeScale) {
+          tut.timeScale = Math.min(tut.targetTimeScale, tut.timeScale + dt * 5.0);
+        } else if (tut.targetTimeScale < tut.timeScale) {
+          tut.timeScale = Math.max(tut.targetTimeScale, tut.timeScale - dt * 5.0);
+        }
+      }
+
       function renderCurrentCanvasFrame(dt = 0) {
         const wsDrawer = el("workshopDrawer");
         const wsOpen = !!(wsDrawer && !wsDrawer.classList.contains("is-hidden"));
@@ -621,7 +867,8 @@
               appState.fxState,
               appState.camState,
               appState.save.camMode,
-              dt
+              dt,
+              getTutorialSpotlightOverlay()
             );
           }
         }
@@ -825,16 +1072,18 @@
         AssetStore.hydrateMatchSprites(Array.from(ids));
       }
 
-      function prepareMatch(newSeed, trackOverride) {
+      function prepareMatch(newSeed, trackOverride, worldOpts = null) {
         if (trackOverride) {
           appState.currentTrack = trackOverride;
-          appState.save.trackId = trackOverride.id;
-          persistSaveState(appState.save);
+          if (!trackOverride.isTutorial) {
+            appState.save.trackId = trackOverride.id;
+            persistSaveState(appState.save);
+          }
         }
         if (newSeed !== undefined) appState.currentSeed = newSeed;
         AudioBus.setOshiId(appState.save.oshiId);
         const lineup = buildMatchLineup(ROSTER, appState.save.oshiId, appState.currentSeed);
-        appState.world = createMatchWorld(appState.currentTrack, lineup, appState.currentSeed);
+        appState.world = createMatchWorld(appState.currentTrack, lineup, appState.currentSeed, worldOpts);
         appState.fxState = createFxState(appState.currentSeed);
         appState.camState = createCameraState();
         appState.phase = "home";
@@ -845,6 +1094,49 @@
         syncHudUI();
       }
 
+      function startTutorialRace(opts = null) {
+        if (appState.transition.active) return false;
+        const skipCountdown = !!(opts && opts.skipCountdown);
+        const isReplay = !!(opts && opts.isReplay);
+        return runIrisTransition(() => {
+          AudioBus.stopBgm();
+          AudioBus.stopAllVoices({ reason: "tutorial_transition" });
+          cancelRaceCountdown();
+          resetResultLiveState();
+          resetTutorialState();
+          closeAllOverlays();
+          appState.paused = false;
+          appState.tutorial.active = true;
+          appState.tutorial.isReplay = isReplay;
+          appState.tutorial.onboardingPicker = false;
+          appState.tutorial.stage = "await_cheer";
+          appState.tutorial.timeScale = 1;
+          appState.tutorial.targetTimeScale = 1;
+          prepareMatch(TUTORIAL_SEED, TRACK_TUTORIAL, { tutorialMode: true });
+          if (skipCountdown) {
+            startRace();
+            renderCurrentCanvasFrame(0);
+          } else {
+            appState.phase = "countdown";
+            appState.countdown.active = true;
+            appState.countdown.awaitingIris = true;
+            appState.countdown.stepIndex = -1;
+            appState.countdown.elapsedSec = 0;
+            appState.countdown.goBannerSec = 0;
+            renderCountdownOverlay("", false);
+            syncHudUI();
+            resizeCanvasToStage();
+            renderCurrentCanvasFrame(0);
+          }
+        }, () => {
+          if (!skipCountdown) beginRaceCountdown();
+        }, Object.assign({
+          preload: preloadMatchResources,
+          onBeforeOpen: () => renderCurrentCanvasFrame(0),
+          loadingText: "正在准备新手赛场...",
+        }, opts || {}));
+      }
+
       function startRandomRace(opts = null) {
         if (appState.transition.active) return false;
         const skipCountdown = !!(opts && opts.skipCountdown);
@@ -853,6 +1145,7 @@
           AudioBus.stopAllVoices({ reason: "race_transition" });
           cancelRaceCountdown();
           resetResultLiveState();
+          resetTutorialState();
           closeAllOverlays();
           appState.paused = false;
           const nextTrack = pickRandomTrack(appState.currentTrack && appState.currentTrack.id);
@@ -931,13 +1224,22 @@
         AudioBus.stopBgm();
         AudioBus.stopAllVoices({ reason: "restart" });
         cancelRaceCountdown();
+        if (appState.tutorial && appState.tutorial.active) {
+          return startTutorialRace(Object.assign({ isReplay: appState.tutorial.isReplay }, opts || {}));
+        }
         return startRandomRace(opts);
       }
 
       function returnToHome(opts = null) {
         if (appState.transition.active) return false;
         return runIrisTransition(() => {
+          if (appState.tutorial && appState.tutorial.active && !appState.tutorial.isReplay) {
+            appState.save.tutorialCompleted = true;
+            persistSaveState(appState.save);
+          }
           cancelRaceCountdown();
+          resetTutorialState();
+          resetHomeOshiExpr(appState.save && appState.save.oshiId);
           appState.paused = false;
           appState.phase = "home";
           AudioBus.stopBgm();
@@ -968,40 +1270,68 @@
       function finalizeMatchResult(opts = null) {
         if (appState.phase === "finished" || !appState.world) return false;
         const skippedWait = !!(opts && opts.skippedWait);
+        const wasTutorial = !!(appState.tutorial && appState.tutorial.active);
+        const wasReplay = wasTutorial && !!appState.tutorial.isReplay;
         appState.phase = "finished";
-        appState.save.completedMatches = (Number(appState.save.completedMatches) || 0) + 1;
+
+        if (wasTutorial) {
+          appState.save.tutorialCompleted = true;
+          appState.tutorial.lastResultNote = wasReplay
+            ? "🎓 教程重温完成（演示模式不计入战绩）"
+            : "🎓 新手首战告捷！你已掌握应援与脱困技巧！";
+        } else {
+          appState.tutorial.lastResultNote = "";
+        }
 
         const sorted = getSortedStandings(appState.world);
         const champ = sorted[0];
         const oshiIdx = sorted.findIndex((r) => r.isOshi);
         const oshiRank = oshiIdx >= 0 ? oshiIdx + 1 : sorted.length;
-        const coinReward = getRankCoinReward(oshiRank);
-        appState.save.coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0)) + coinReward;
-        appState.save.totalCoinsEarned = Math.max(0, Math.floor(Number(appState.save.totalCoinsEarned) || 0)) + coinReward;
-        const coinInfo = {
-          rank: oshiRank,
-          reward: coinReward,
-          balance: appState.save.coins,
-          canUpgrade: canAffordAnyUpgrade(appState.save),
-        };
-        if (champ) {
-          const prevCharWins = appState.save.charWins[champ.charId] || 0;
-          appState.save.charWins[champ.charId] = prevCharWins + 1;
-          if (champ.isOshi) {
-            const prevOshiWins = appState.save.oshiWins[champ.charId] || 0;
-            appState.save.oshiWins[champ.charId] = prevOshiWins + 1;
-            appState.save.totalOshiWins = (appState.save.totalOshiWins || 0) + 1;
-            bumpPeriodWins(appState.save, 1);
+        let coinInfo = null;
+
+        if (!wasReplay) {
+          appState.save.completedMatches = (Number(appState.save.completedMatches) || 0) + 1;
+          const coinReward = getRankCoinReward(oshiRank);
+          appState.save.coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0)) + coinReward;
+          appState.save.totalCoinsEarned = Math.max(0, Math.floor(Number(appState.save.totalCoinsEarned) || 0)) + coinReward;
+          coinInfo = {
+            rank: oshiRank,
+            reward: coinReward,
+            balance: appState.save.coins,
+            canUpgrade: canAffordAnyUpgrade(appState.save),
+          };
+          if (champ) {
+            const prevCharWins = appState.save.charWins[champ.charId] || 0;
+            appState.save.charWins[champ.charId] = prevCharWins + 1;
+            if (champ.isOshi) {
+              const prevOshiWins = appState.save.oshiWins[champ.charId] || 0;
+              appState.save.oshiWins[champ.charId] = prevOshiWins + 1;
+              appState.save.totalOshiWins = (appState.save.totalOshiWins || 0) + 1;
+              bumpPeriodWins(appState.save, 1);
+            }
           }
         }
         persistSaveState(appState.save);
+
+        if (wasTutorial) {
+          appState.tutorial.active = false;
+          appState.tutorial.stage = "done";
+          appState.tutorial.timeScale = 1;
+          appState.tutorial.targetTimeScale = 1;
+          setTutorialBanner(false);
+        }
+
         const hasUnfinished = !appState.world.allFinished && sorted.some((r) => !r.finished);
         appState.resultLive.active = hasUnfinished;
         appState.resultLive.skippedWait = skippedWait;
         appState.resultLive.tick = 0;
         appState.resultLive.orderKey = "";
         syncHudUI();
-        openResultModal(sorted, coinInfo, { skippedWait, liveRacing: hasUnfinished });
+        openResultModal(sorted, coinInfo, {
+          skippedWait,
+          liveRacing: hasUnfinished,
+          tutorialNote: appState.tutorial.lastResultNote,
+        });
         return true;
       }
 
@@ -1146,10 +1476,15 @@
         }
         if (sub) {
           const collectProg = getCollectionProgress(appState.save);
-          const unlockNote = isSpeedToggleUnlocked()
-            ? "已解锁 2x 倍速"
-            : `再完赛 ${Math.max(0, 2 - appState.save.completedMatches)} 局解锁 2x 倍速`;
-          sub.textContent = `${appState.currentTrack.name} · ${unlockNote} · 全收集 ${collectProg.currentWins}/${collectProg.targetWins}（${collectProg.pct}%）`;
+          const tutorialNote = opts && typeof opts.tutorialNote === "string" ? opts.tutorialNote : "";
+          if (tutorialNote) {
+            sub.textContent = `${tutorialNote} · 全收集 ${collectProg.currentWins}/${collectProg.targetWins}（${collectProg.pct}%）`;
+          } else {
+            const unlockNote = isSpeedToggleUnlocked()
+              ? "已解锁 2x 倍速"
+              : `再完赛 ${Math.max(0, 2 - appState.save.completedMatches)} 局解锁 2x 倍速`;
+            sub.textContent = `${appState.currentTrack.name} · ${unlockNote} · 全收集 ${collectProg.currentWins}/${collectProg.targetWins}（${collectProg.pct}%）`;
+          }
         }
         if (coinBanner) {
           if (coinInfo) {
@@ -1385,6 +1720,7 @@
             if (!cid) return;
             appState.save.oshiId = cid;
             persistSaveState(appState.save);
+            resetHomeOshiExpr(cid);
             AudioBus.setOshiId(cid);
             playSelectOshiVoice(cid);
             if (appState.phase !== "racing") {
@@ -2093,10 +2429,35 @@
         closeModal("coinLikeModal");
       }
 
-      function openOshiModal() {
+      function openOshiModal(opts = null) {
         const modal = el("oshiModal");
         if (!modal) return;
+        const onboarding = !!(opts && opts.onboarding);
+        const isReplay = !!(opts && opts.isReplay);
+        appState.tutorial.onboardingPicker = onboarding;
+        appState.tutorial.isReplay = isReplay;
         appState.pendingOshiId = appState.save.oshiId;
+
+        const titleEl = el("oshiModalTitle");
+        const closeBtn = el("btnCloseOshiModal");
+        const introEl = el("oshiTutorialIntro");
+        const summaryEl = el("oshiCollectSummary");
+        const confirmBtn = el("btnConfirmOshi");
+
+        if (titleEl) {
+          titleEl.textContent = onboarding
+            ? (isReplay ? "🎓 选择角色重温教程" : "✨ 选择你的首位主推")
+            : "💖 更换主推";
+        }
+        if (closeBtn) closeBtn.classList.toggle("is-hidden", onboarding && !isReplay);
+        if (introEl) introEl.classList.toggle("is-hidden", !onboarding);
+        if (summaryEl) summaryEl.classList.toggle("is-hidden", onboarding);
+        if (confirmBtn) {
+          confirmBtn.textContent = onboarding
+            ? (isReplay ? "🎓 选好了，开始重温！" : "🏁 选好了，立即开跑！")
+            : "确认设为当前主推";
+        }
+
         renderOshiGrid();
         modal.classList.remove("is-hidden");
       }
@@ -2133,10 +2494,39 @@
         if (!appState.world || appState.phase !== "racing" || appState.paused || appState.transition.active) {
           return null;
         }
+        const tut = appState.tutorial;
+        const tutorialPrompt = (tut && tut.active && (tut.stage === "prompt_cheer" || tut.stage === "prompt_bubble"))
+          ? tut.stage
+          : null;
         const hit = handleWorldPointerDown(appState.world, appState.fxState, wx, wy, {
           isRacing: true,
           cheerConfig: getOshiCheerConfig(appState.save),
+          tutorialPrompt,
         });
+        if (tutorialPrompt === "prompt_cheer") {
+          if (hit && hit.tutorialHandled) {
+            tut.cheerDone = true;
+            tut.stage = "await_bubble";
+            tut.targetTimeScale = 1.0;
+            tut.toastTimer = 1.8;
+            setTutorialBanner(true, "✨ 太棒了！继续向前冲刺！", "应援加速已生效", "celebrate");
+            return hit;
+          }
+          triggerTutorialBannerNudge();
+          return hit;
+        }
+        if (tutorialPrompt === "prompt_bubble") {
+          if (hit && hit.kind === "bubble_pop" && hit.tutorialHandled) {
+            tut.bubblePopped = true;
+            tut.stage = "free_sprint";
+            tut.targetTimeScale = 1.0;
+            tut.toastTimer = 2.2;
+            setTutorialBanner(true, "🎉 漂亮脱困！一口气冲线夺冠吧！", "终点就在前方", "celebrate");
+            return hit;
+          }
+          triggerTutorialBannerNudge();
+          return hit;
+        }
         if (hit) return hit;
         if (canSkipFinishWait(appState.world) && skipFinishWaitToResult()) {
           return { kind: "skip_finish_wait" };
@@ -2158,7 +2548,7 @@
         // Home Screen
         el("btnHomeStartRace")?.addEventListener("click", () => startRandomRace());
         el("btnHomeChangeOshi")?.addEventListener("click", () => openOshiModal());
-        el("btnHomeOshiAvatar")?.addEventListener("click", () => playSelectOshiVoice(appState.save.oshiId));
+        el("btnHomeOshiAvatar")?.addEventListener("click", () => onHomeOshiAvatarClick());
         el("btnHomeCoins")?.addEventListener("click", () => openCoinLikeModal());
         el("btnHomeSettings")?.addEventListener("click", () => openSettingsModal());
         el("btnHomeCollect")?.addEventListener("click", () => openCollectModal());
@@ -2184,6 +2574,14 @@
         el("btnCloseSettingsModal")?.addEventListener("click", () => closeSettingsModal());
         el("btnCloseSettingsFooter")?.addEventListener("click", () => closeSettingsModal());
         el("btnWsOpenSettings")?.addEventListener("click", () => openSettingsModal());
+        el("btnReplayTutorial")?.addEventListener("click", () => {
+          closeModal("settingsModal");
+          closeModal("pauseModal");
+          if (appState.phase === "racing" && appState.paused) {
+            appState.paused = false;
+          }
+          openOshiModal({ onboarding: true, isReplay: true });
+        });
         el("chkAudioMuted")?.addEventListener("change", (ev) => {
           const muted = !!ev.target.checked;
           appState.save.audioMuted = muted;
@@ -2201,14 +2599,27 @@
         el("btnCloseCoinLikeFooter")?.addEventListener("click", () => closeCoinLikeModal());
 
         // Oshi Picker Modal
-        el("btnCloseOshiModal")?.addEventListener("click", () => closeModal("oshiModal"));
+        el("btnCloseOshiModal")?.addEventListener("click", () => {
+          if (appState.tutorial.onboardingPicker && !appState.tutorial.isReplay) return;
+          appState.tutorial.onboardingPicker = false;
+          appState.tutorial.isReplay = false;
+          closeModal("oshiModal");
+        });
         el("btnConfirmOshi")?.addEventListener("click", () => {
+          const isOnboarding = !!appState.tutorial.onboardingPicker;
+          const isReplay = !!appState.tutorial.isReplay;
           if (appState.pendingOshiId) {
             appState.save.oshiId = appState.pendingOshiId;
             persistSaveState(appState.save);
+            resetHomeOshiExpr(appState.pendingOshiId);
           }
+          appState.tutorial.onboardingPicker = false;
           closeModal("oshiModal");
-          prepareMatch(generateMatchSeed());
+          if (isOnboarding) {
+            startTutorialRace({ isReplay });
+          } else {
+            prepareMatch(generateMatchSeed());
+          }
         });
         el("oshiFilterRow")?.querySelectorAll("[data-work]").forEach((chip) => {
           chip.addEventListener("click", () => {
@@ -2640,8 +3051,12 @@
           advanceRaceCountdown(rawDt);
         } else if (appState.phase === "racing" && !appState.paused && appState.world) {
           advanceRaceCountdown(rawDt);
+          stepTutorialFlow(rawDt);
           const speedMul = getEffectiveSpeedMul();
-          appState.accumSec += rawDt * speedMul;
+          const tutScale = (appState.tutorial && appState.tutorial.active)
+            ? Math.max(0.01, Number(appState.tutorial.timeScale) || 1)
+            : 1;
+          appState.accumSec += rawDt * speedMul * tutScale;
           let guard = 0;
           while (appState.accumSec >= FIXED_DT && guard < 8) {
             appState.accumSec -= FIXED_DT;
@@ -2664,7 +3079,10 @@
         }
 
         if (appState.phase !== "home" && appState.phase !== "countdown" && !appState.paused) {
-          stepFxState(appState.world, appState.fxState, rawDt);
+          const fxScale = (appState.tutorial && appState.tutorial.active)
+            ? Math.max(0.25, Number(appState.tutorial.timeScale) || 1)
+            : 1;
+          stepFxState(appState.world, appState.fxState, rawDt * fxScale);
         }
 
         renderCurrentCanvasFrame((appState.paused || appState.phase === "countdown") ? 0 : rawDt);
@@ -2682,6 +3100,8 @@
         WALL_COLLISION_HAZARD_TYPES,
         TRAP_HAZARD_TYPES,
         WALL_COLLISION_VOICE_EVERY,
+        TRAP_EXPR_PROTECT_MS,
+        MUTED_NPC_EXPR_COOLDOWN_MS,
         VOICE_CHANNELS,
         EXPR_SLOT_KEYS,
         EXPR_SLOT_META,
@@ -2690,6 +3110,8 @@
         TRACK_THEMES,
         TRACK_STYLES,
         TRACK_M1_SHOWCASE,
+        TUTORIAL_SEED,
+        TRACK_TUTORIAL,
         TRACKS,
         getTrackById,
         getTracksByTheme,
@@ -2727,6 +3149,8 @@
         getSortedStandings,
         createFxState,
         triggerRacerTap1A,
+        shouldApplyVoiceExpr,
+        applyRacerVoiceExpression,
         handleWorldEventFx,
         handleWorldPointerDown,
         stepAudioTick,
@@ -2747,6 +3171,10 @@
         syncSpeedToggleUI,
         syncHudUI,
         renderProgressRail,
+        getCharExprDataUrl,
+        resetHomeOshiExpr,
+        pickNextHomeOshiExpr,
+        onHomeOshiAvatarClick,
         renderHomeScreen,
         syncAudioSettingsUI,
         openSettingsModal,
@@ -2766,6 +3194,9 @@
         advanceRaceCountdown,
         cancelRaceCountdown,
         startRandomRace,
+        startTutorialRace,
+        stepTutorialFlow,
+        resetTutorialState,
         startRace,
         pauseRace,
         resumeRace,
@@ -2799,7 +3230,14 @@
         AssetStore.load().then(() => {
           syncActiveMatchSprites();
           syncHudUI();
+          const oshiModal = el("oshiModal");
+          if (oshiModal && !oshiModal.classList.contains("is-hidden")) {
+            renderOshiGrid();
+          }
         }).catch(() => {});
+        if (!appState.save.tutorialCompleted) {
+          openOshiModal({ onboarding: true, isReplay: false });
+        }
         if (typeof requestAnimationFrame === "function") {
           requestAnimationFrame(() => measureHomeOshiCenter());
           appState.rafId = requestAnimationFrame(tickFrame);

@@ -2772,3 +2772,87 @@ body {
     transform: scale(1.32) rotate(0deg);
   }
 }
+
+/* Tutorial Onboarding & Slow-Motion Prompt Banner */
+.oshi-tutorial-intro {
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff1f2, #fef3c7);
+  border: 1.5px solid rgba(251, 113, 133, 0.45);
+  color: #be123c;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.45;
+  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.12);
+}
+
+.tutorial-prompt-banner {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(86%, 340px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 2px solid rgba(253, 224, 71, 0.88);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.36), 0 0 18px rgba(251, 113, 133, 0.28);
+  color: #ffffff;
+  text-align: center;
+  pointer-events: none;
+  z-index: 18;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.tutorial-prompt-banner.is-bubble {
+  border-color: rgba(56, 189, 248, 0.94);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.36), 0 0 22px rgba(56, 189, 248, 0.36);
+}
+
+.tutorial-prompt-banner.is-celebrate {
+  background: rgba(21, 128, 61, 0.88);
+  border-color: rgba(254, 240, 138, 0.92);
+  box-shadow: 0 10px 24px rgba(21, 128, 61, 0.32);
+}
+
+.tutorial-prompt-banner.is-nudge {
+  animation: tutorialBannerNudge 0.42s ease;
+}
+
+.tutorial-prompt-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
+}
+
+.tutorial-prompt-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde047;
+}
+
+.tutorial-prompt-banner.is-bubble .tutorial-prompt-sub {
+  color: #7dd3fc;
+}
+
+.tutorial-prompt-banner.is-celebrate .tutorial-prompt-sub {
+  color: #dcfce7;
+}
+
+@keyframes tutorialBannerNudge {
+  0%, 100% {
+    transform: translateX(-50%) scale(1);
+  }
+  35% {
+    transform: translateX(-50%) scale(1.06);
+  }
+  70% {
+    transform: translateX(-50%) scale(0.98);
+  }
+}

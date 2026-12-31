@@ -544,27 +544,28 @@
             ctx.restore();
           }
         } else if (h.type === "mushroom") {
+          const rad = Number(h.radius) || 42;
           ctx.save();
           const scale = 1 + (h.pulseTimer || 0) * 0.22;
           ctx.translate(h.x, h.y);
           ctx.scale(scale, scale);
           ctx.fillStyle = "#fef3c7";
-          drawRoundedRect(ctx, -11, 0, 22, h.radius * 0.72, 10);
+          drawRoundedRect(ctx, -11, 0, 22, rad * 0.72, 10);
           ctx.fill();
           ctx.fillStyle = h.color || "#f43f5e";
           ctx.beginPath();
-          ctx.arc(0, 0, h.radius, Math.PI, Math.PI * 2);
-          ctx.lineTo(h.radius, 8);
-          ctx.quadraticCurveTo(0, 18, -h.radius, 8);
+          ctx.arc(0, 0, rad, Math.PI, Math.PI * 2);
+          ctx.lineTo(rad, 8);
+          ctx.quadraticCurveTo(0, 18, -rad, 8);
           ctx.closePath();
           ctx.fill();
           ctx.strokeStyle = "#ffffff";
           ctx.lineWidth = 3;
           ctx.stroke();
           ctx.fillStyle = "#ffffff";
-          ctx.beginPath(); ctx.arc(-h.radius * 0.42, -h.radius * 0.32, 6.5, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(h.radius * 0.38, -h.radius * 0.28, 5.5, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(0, -h.radius * 0.62, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(-rad * 0.42, -rad * 0.32, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(rad * 0.38, -rad * 0.28, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, -rad * 0.62, 7.5, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         } else if (h.type === "windmill") {
           const rad = Number(h.radius) || 126;
@@ -1152,9 +1153,17 @@
         const isSlimed = !!(r.inSlime || r.slimeCoatTimer > 0);
 
         const usingSlimeDiff = !!(isSlimed && char.slimeDiffSprite && char.slimeDiffSprite.complete && char.slimeDiffSprite.naturalWidth > 0);
+        const exprKey = r.exprKey || "normal";
+        const exprSprites = char.exprSprites || null;
+        const activeExprImg = exprSprites && exprSprites[exprKey] && exprSprites[exprKey].complete && exprSprites[exprKey].naturalWidth > 0
+          ? exprSprites[exprKey]
+          : null;
+        const normalExprImg = exprSprites && exprSprites.normal && exprSprites.normal.complete && exprSprites.normal.naturalWidth > 0
+          ? exprSprites.normal
+          : null;
         const activeImg = usingSlimeDiff
           ? char.slimeDiffSprite
-          : (char.chibiSprite && char.chibiSprite.complete && char.chibiSprite.naturalWidth > 0 ? char.chibiSprite : null);
+          : (activeExprImg || normalExprImg || (char.chibiSprite && char.chibiSprite.complete && char.chibiSprite.naturalWidth > 0 ? char.chibiSprite : null));
         let spriteHalfH = rad + 4;
         if (activeImg) {
           const b = getOpaqueSpriteBounds(activeImg);
@@ -1490,7 +1499,85 @@
         }
       }
 
-      function renderDerbyFrame(ctx, canvasW, canvasH, world, fxState, camState, camMode, dt) {
+      function drawTutorialSpotlight(ctx, canvasW, canvasH, cam, overlay) {
+        if (!ctx || !cam || !overlay || !overlay.active) return;
+        const sx = (Number(overlay.targetX) - (cam.offsetX || 0)) * cam.scale;
+        const sy = (Number(overlay.targetY) - (cam.y || 0)) * cam.scale;
+        if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
+        const t = Number(overlay.uiTime) || 0;
+        const isBubble = overlay.mode === "prompt_bubble";
+        const nudge = Math.max(0, Number(overlay.nudgePulse) || 0);
+        const uiScale = Math.max(0.5, canvasW / 720);
+        const baseR = (Number(overlay.radius) || (isBubble ? 82 : 68)) * cam.scale;
+        const pulse = 1 + 0.06 * Math.sin(t * 5.2) + nudge * 0.14;
+        const holeR = Math.max(36 * uiScale, baseR * pulse);
+
+        // Soft vignette spotlight leaving the target crystal clear
+        ctx.save();
+        const grad = ctx.createRadialGradient(sx, sy, holeR * 0.62, sx, sy, holeR * 2.15);
+        grad.addColorStop(0, "rgba(15, 23, 42, 0)");
+        grad.addColorStop(0.62, "rgba(15, 23, 42, 0.16)");
+        grad.addColorStop(1, "rgba(15, 23, 42, 0.46)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvasW, canvasH);
+
+        // Expanding ripple rings (60fps real time, unaffected by slow motion)
+        const primaryColor = isBubble ? "#38bdf8" : "#fb7185";
+        const accentColor = "#fde047";
+        for (let i = 0; i < 2; i++) {
+          const p = (t * 0.95 + i * 0.5) % 1;
+          const rr = holeR * (0.86 + p * 0.65);
+          ctx.save();
+          ctx.globalAlpha = (1 - p) * (0.82 + nudge * 0.18);
+          ctx.strokeStyle = i === 0 ? accentColor : primaryColor;
+          ctx.lineWidth = (4.5 - p * 2.0 + nudge * 2.0) * uiScale;
+          ctx.beginPath();
+          ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Crisp inner target ring
+        ctx.save();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = (3.4 + nudge * 1.4) * uiScale;
+        ctx.beginPath();
+        ctx.arc(sx, sy, holeR * 0.88, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Rotating dashed reticle
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(t * (isBubble ? -1.4 : 1.25));
+        ctx.strokeStyle = isBubble ? "#7dd3fc" : "#fde047";
+        ctx.lineWidth = (3.6 + nudge * 1.6) * uiScale;
+        ctx.setLineDash([12 * uiScale, 10 * uiScale]);
+        ctx.beginPath();
+        ctx.arc(0, 0, holeR * 1.02, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Bouncing finger pointer offset to bottom-right so it never blocks character face
+        const bob = Math.sin(t * 7.5) * 9 * uiScale;
+        const fx = Math.min(canvasW - 40 * uiScale, sx + holeR * 0.62 + bob * 0.42);
+        const fy = Math.min(canvasH - 40 * uiScale, sy + holeR * 0.62 + bob);
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(-0.42);
+        ctx.font = `${Math.round((46 + nudge * 10) * uiScale)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.shadowColor = "rgba(15, 23, 42, 0.55)";
+        ctx.shadowBlur = 10 * uiScale;
+        ctx.shadowOffsetY = 4 * uiScale;
+        ctx.fillText("👆", 0, 0);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function renderDerbyFrame(ctx, canvasW, canvasH, world, fxState, camState, camMode, dt, tutorialOverlay = null) {
         if (!ctx || !world) return;
         const cam = computeCameraTransform(canvasW, canvasH, world, camState, camMode, dt);
         const camTop = cam.y - 160;
@@ -1558,5 +1645,8 @@
 
         drawFxLayer(ctx, fxState, !!world.track.isDark);
         ctx.restore();
+        if (tutorialOverlay && tutorialOverlay.active) {
+          drawTutorialSpotlight(ctx, canvasW, canvasH, cam, tutorialOverlay);
+        }
         drawOffscreenIndicators(ctx, canvasW, canvasH, world, cam);
       }

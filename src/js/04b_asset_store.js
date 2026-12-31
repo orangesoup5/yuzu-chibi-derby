@@ -187,15 +187,11 @@
             }
           }
           const largePack = estimateStateBytes() >= 40 * 1024 * 1024;
-          // 2. Apply URLs/metadata; lazily hydrate only active match chibi/slimeDiff sprites
+          // 2. Apply URLs/metadata; lazily hydrate only active match chibi/slimeDiff/expr sprites
           for (const char of ROSTER) {
             const entry = state.chars[char.id];
-            // Never eagerly decode exprSprites (not drawn on canvas)
             if (!char.exprSprites) char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
-            for (const m of EXPR_SLOT_META) {
-              releaseImg(char.exprSprites[m.exprKey]);
-              char.exprSprites[m.exprKey] = null;
-            }
+            if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
             if (!entry) {
               releaseImg(char.chibiSprite);
               releaseImg(char.slimeDiffSprite);
@@ -203,11 +199,18 @@
               char.slimeDiffSprite = null;
               char.chibiDataUrl = null;
               char.slimeDiffDataUrl = null;
-              char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
+              for (const m of EXPR_SLOT_META) {
+                releaseImg(char.exprSprites[m.exprKey]);
+                char.exprSprites[m.exprKey] = null;
+                char.exprDataUrls[m.exprKey] = null;
+              }
               continue;
             }
             char.chibiDataUrl = resolveAssetSrc(entry.chibi);
             char.slimeDiffDataUrl = resolveAssetSrc(entry.slimeDiff);
+            for (const m of EXPR_SLOT_META) {
+              char.exprDataUrls[m.exprKey] = resolveAssetSrc(entry[m.key]);
+            }
             const shouldHydrate = lastActiveCharIds ? lastActiveCharIds.has(char.id) : !largePack;
             if (shouldHydrate) {
               if (char.chibiDataUrl) {
@@ -228,15 +231,28 @@
                 releaseImg(char.slimeDiffSprite);
                 char.slimeDiffSprite = null;
               }
+              for (const m of EXPR_SLOT_META) {
+                const exprUrl = char.exprDataUrls[m.exprKey];
+                if (exprUrl) {
+                  const curImg = char.exprSprites[m.exprKey];
+                  if (!curImg || curImg._rawSrc !== exprUrl) {
+                    releaseImg(curImg);
+                    char.exprSprites[m.exprKey] = createImgFromDataUrl(exprUrl);
+                  }
+                } else {
+                  releaseImg(char.exprSprites[m.exprKey]);
+                  char.exprSprites[m.exprKey] = null;
+                }
+              }
             } else {
               releaseImg(char.chibiSprite);
               releaseImg(char.slimeDiffSprite);
               char.chibiSprite = null;
               char.slimeDiffSprite = null;
-            }
-            if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
-            for (const m of EXPR_SLOT_META) {
-              char.exprDataUrls[m.exprKey] = resolveAssetSrc(entry[m.key]);
+              for (const m of EXPR_SLOT_META) {
+                releaseImg(char.exprSprites[m.exprKey]);
+                char.exprSprites[m.exprKey] = null;
+              }
             }
             for (const ch of VOICE_CHANNELS) {
               char.voices[ch] = entry.voices && Array.isArray(entry.voices[ch]) ? entry.voices[ch].slice() : [];

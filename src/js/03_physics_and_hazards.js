@@ -264,18 +264,33 @@
         }
       }
 
-      function createMatchWorld(track, lineup, seed) {
+      function createMatchWorld(track, lineup, seed, worldOpts = null) {
         const physSeed = (Number(seed) >>> 0) || 1;
         const physRng = createRng(physSeed);
         const worldW = track.worldW || 720;
         const spawnY = track.spawnY || 118;
         const laneCount = lineup.length;
         const usableW = worldW - 140;
+        const tutorialMode = !!(track.isTutorial || (worldOpts && worldOpts.tutorialMode));
+        const orderedLineup = lineup.slice();
+        if (tutorialMode && laneCount > 1) {
+          const oshiIdx = orderedLineup.findIndex((entry) => entry && entry.isOshi);
+          const centerIdx = Math.floor(laneCount / 2);
+          if (oshiIdx >= 0 && oshiIdx !== centerIdx) {
+            const tmp = orderedLineup[oshiIdx];
+            orderedLineup[oshiIdx] = orderedLineup[centerIdx];
+            orderedLineup[centerIdx] = tmp;
+          }
+        }
 
-        const racers = lineup.map((entry, idx) => {
+        const racers = orderedLineup.map((entry, idx) => {
           const frac = laneCount <= 1 ? 0.5 : idx / (laneCount - 1);
-          const x = 70 + usableW * frac + (physRng() - 0.5) * 14;
-          const y = spawnY + (physRng() - 0.5) * 10;
+          const x = (tutorialMode && entry.isOshi)
+            ? worldW * 0.5
+            : (70 + usableW * frac + (physRng() - 0.5) * 14);
+          const y = (tutorialMode && entry.isOshi)
+            ? spawnY
+            : (spawnY + (physRng() - 0.5) * 10);
           return {
             id: idx + 1,
             charId: entry.char.id,
@@ -284,8 +299,8 @@
             laneIdx: idx,
             x,
             y,
-            vx: (physRng() - 0.5) * 80,
-            vy: 40 + physRng() * 50,
+            vx: (tutorialMode && entry.isOshi) ? 0 : (physRng() - 0.5) * 80,
+            vy: (tutorialMode && entry.isOshi) ? 70 : (40 + physRng() * 50),
             r: RACER_RADIUS,
             angle: 0,
             angVel: 0,
@@ -328,6 +343,9 @@
             tapFxTimer: 0,
             tapFxDir: 1,
             tapCount: 0,
+            exprKey: "normal",
+            trapVoiceCount: 0,
+            trapExprProtectUntilMs: 0,
           };
         });
 
@@ -388,6 +406,8 @@
           track,
           seed: physSeed,
           physRng,
+          tutorialMode,
+          tutorialBubblePopped: false,
           simTime: 0,
           stepCount: 0,
           racers,
@@ -471,6 +491,9 @@
       function popSoapBubble(world, bubbleId, source = "tap", onEvent = null) {
         const bubble = world.hazards.find((h) => h.type === "soap_bubble" && h.id === bubbleId);
         if (!bubble || bubble.state === "popped") return false;
+        if (bubble.tutorialOshiOnly && bubble.state !== "carrying" && source === "tap") {
+          return false;
+        }
         const bx = bubble.curX;
         const by = bubble.curY;
         const carrierId = bubble.carrierId;
@@ -483,8 +506,15 @@
           if (r) {
             r.carriedByBubbleId = null;
             r.bubbleCooldown = 3.0;
-            r.vx = (world.physRng() - 0.5) * 160;
-            r.vy = 290 + (source === "tap" ? 70 : 0);
+            if (bubble.tutorialOshiOnly) {
+              world.tutorialBubblePopped = true;
+              r.vx = r.vx * 0.4;
+              r.vy = 430;
+              r.boostTimer = 0.72;
+            } else {
+              r.vx = (world.physRng() - 0.5) * 160;
+              r.vy = 290 + (source === "tap" ? 70 : 0);
+            }
             r.angVel = 0;
             r.squash = 0;
             r.stuckAnchorX = r.x;
@@ -601,24 +631,45 @@
                 h.holdTimer = 0;
               }
             } else if (h.state === "ready") {
-              h.curX = h.baseX + Math.sin(world.simTime * (h.swayFreq || 2) + (h.phase || 0)) * (h.swayAmp || 20);
-              h.curY = h.baseY + Math.cos(world.simTime * 1.4 + (h.phase || 0)) * 12;
+              const tutOshi = (h.tutorialSeekOshi && world.tutorialMode)
+                ? world.racers.find((x) => x.isOshi && !x.finished && !isRacerCaptured(x))
+                : null;
+              if (tutOshi && tutOshi.y >= h.baseY - 320 && tutOshi.y <= h.baseY + 240) {
+                const maxStepX = 260 * dt;
+                const dx = tutOshi.x - h.curX;
+                h.curX += Math.max(-maxStepX, Math.min(maxStepX, dx));
+                h.curX = Math.max(h.radius + 20, Math.min(worldW - h.radius - 20, h.curX));
+                const targetY = tutOshi.y + 36;
+                const dy = targetY - h.curY;
+                const maxStepY = 220 * dt;
+                h.curY += Math.max(-maxStepY, Math.min(maxStepY, dy));
+              } else {
+                h.curX = h.baseX + Math.sin(world.simTime * (h.swayFreq || 2) + (h.phase || 0)) * (h.swayAmp || 20);
+                h.curY = h.baseY + Math.cos(world.simTime * 1.4 + (h.phase || 0)) * 12;
+              }
             } else if (h.state === "carrying") {
               h.holdTimer += dt;
-              h.curX += Math.sin(world.simTime * 3.2 + (h.phase || 0)) * 32 * dt;
-              h.curY += (Number(h.floatVy) || -50) * dt;
+              const holdTutorialHover = !!(h.tutorialOshiOnly && world.tutorialMode && !world.tutorialBubblePopped);
+              const floatVy = Number(h.floatVy) || -50;
+              const curHoverVy = (holdTutorialHover && h.curY <= h.baseY - 85)
+                ? Math.sin(world.simTime * 2.8) * 14
+                : floatVy;
+              h.curX += Math.sin(world.simTime * 3.2 + (h.phase || 0)) * (holdTutorialHover ? 16 : 32) * dt;
+              h.curY += curHoverVy * dt;
               h.curX = Math.max(h.radius + 20, Math.min(worldW - h.radius - 20, h.curX));
               const carrier = world.racers.find((x) => x.id === h.carrierId);
               if (carrier) {
                 carrier.x = h.curX;
                 carrier.y = h.curY;
                 carrier.vx = 0;
-                carrier.vy = Number(h.floatVy) || -50;
+                carrier.vy = curHoverVy;
                 carrier.angVel = 0;
                 carrier.squash = 0;
               }
               const baseHold = Number(h.maxHold) || 1.25;
-              const effHold = (carrier && carrier.isOshi) ? baseHold * OSHI_PASSIVE_ESCORT.bubbleHoldMul : baseHold;
+              const effHold = holdTutorialHover
+                ? 999
+                : ((carrier && carrier.isOshi) ? baseHold * OSHI_PASSIVE_ESCORT.bubbleHoldMul : baseHold);
               if (h.holdTimer >= effHold) {
                 popSoapBubble(world, h.id, "auto", onEvent);
               }
@@ -684,7 +735,41 @@
             if (r.cheerBoostTimer > 0) {
               r.vy += (r.cheerDashAccel || OSHI_CHEER_BASE_CONFIG.dashAccelVy) * subDt;
             }
-            const baseCruiseCap = r.isOshi ? 280 + OSHI_PASSIVE_ESCORT.cruiseCapBonus : 280;
+            let baseCruiseCap = r.isOshi ? 280 + OSHI_PASSIVE_ESCORT.cruiseCapBonus : 280;
+            if (world.tutorialMode) {
+              const tutOshi = world.racers.find((x) => x.isOshi);
+              if (r.isOshi) {
+                baseCruiseCap = world.tutorialBubblePopped ? 385 : 325;
+                if (r.y >= 2400 && tutOshi) {
+                  let ahead = false;
+                  for (const other of world.racers) {
+                    if (!other.isOshi && other.y >= r.y - 20) { ahead = true; break; }
+                  }
+                  if (ahead) {
+                    baseCruiseCap = 450;
+                    if (r.vy < 360) r.vy += 420 * subDt;
+                  }
+                }
+              } else {
+                baseCruiseCap = 248;
+                if (tutOshi && !tutOshi.finished) {
+                  const lead = r.y - tutOshi.y;
+                  if (lead > 140) {
+                    baseCruiseCap = Math.max(110, 248 - (lead - 140) * 0.6);
+                  }
+                  if (r.y >= finishY - 420) {
+                    baseCruiseCap = Math.min(baseCruiseCap, Math.max(110, 220 - (r.y - (finishY - 420)) * 0.35));
+                  }
+                  if (r.y >= finishY - 120) {
+                    baseCruiseCap = 35;
+                    if (r.y > finishY - 38) {
+                      r.y = finishY - 38;
+                      if (r.vy > 0) r.vy = 0;
+                    }
+                  }
+                }
+              }
+            }
             const cruiseCap = r.cheerBoostTimer > 0
               ? Math.max(baseCruiseCap, r.cheerDashCap || OSHI_CHEER_BASE_CONFIG.dashCruiseCap)
               : baseCruiseCap;
@@ -1141,6 +1226,7 @@
               const rad = Number(h.radius) || 52;
               for (const r of world.racers) {
                 if (r.finished || isRacerCaptured(r) || r.bubbleCooldown > 0) continue;
+                if (h.tutorialOshiOnly && !r.isOshi) continue;
                 if (Math.hypot(r.x - h.curX, r.y - h.curY) <= rad * 0.85 + r.r * 0.35) {
                   h.state = "carrying";
                   h.carrierId = r.id;

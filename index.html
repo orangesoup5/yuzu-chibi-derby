@@ -2780,6 +2780,90 @@ body {
     transform: scale(1.32) rotate(0deg);
   }
 }
+
+/* Tutorial Onboarding & Slow-Motion Prompt Banner */
+.oshi-tutorial-intro {
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff1f2, #fef3c7);
+  border: 1.5px solid rgba(251, 113, 133, 0.45);
+  color: #be123c;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.45;
+  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.12);
+}
+
+.tutorial-prompt-banner {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(86%, 340px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 2px solid rgba(253, 224, 71, 0.88);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.36), 0 0 18px rgba(251, 113, 133, 0.28);
+  color: #ffffff;
+  text-align: center;
+  pointer-events: none;
+  z-index: 18;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.tutorial-prompt-banner.is-bubble {
+  border-color: rgba(56, 189, 248, 0.94);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.36), 0 0 22px rgba(56, 189, 248, 0.36);
+}
+
+.tutorial-prompt-banner.is-celebrate {
+  background: rgba(21, 128, 61, 0.88);
+  border-color: rgba(254, 240, 138, 0.92);
+  box-shadow: 0 10px 24px rgba(21, 128, 61, 0.32);
+}
+
+.tutorial-prompt-banner.is-nudge {
+  animation: tutorialBannerNudge 0.42s ease;
+}
+
+.tutorial-prompt-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
+}
+
+.tutorial-prompt-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde047;
+}
+
+.tutorial-prompt-banner.is-bubble .tutorial-prompt-sub {
+  color: #7dd3fc;
+}
+
+.tutorial-prompt-banner.is-celebrate .tutorial-prompt-sub {
+  color: #dcfce7;
+}
+
+@keyframes tutorialBannerNudge {
+  0%, 100% {
+    transform: translateX(-50%) scale(1);
+  }
+  35% {
+    transform: translateX(-50%) scale(1.06);
+  }
+  70% {
+    transform: translateX(-50%) scale(0.98);
+  }
+}
   </style>
 </head>
 <body>
@@ -2851,6 +2935,12 @@ body {
       <div class="finish-skip-hint is-hidden" id="finishSkipHint" aria-live="polite" aria-hidden="true">
         点击空白处跳过等待
       </div>
+
+      <!-- 新手教程极慢动作提示条（不拦截点击） -->
+      <div class="tutorial-prompt-banner is-hidden" id="tutorialPromptBanner" aria-live="polite" aria-hidden="true">
+        <div class="tutorial-prompt-title" id="tutorialPromptTitle">💖 点击你的主推，发动应援冲刺！</div>
+        <div class="tutorial-prompt-sub" id="tutorialPromptSub">极慢动作引导中</div>
+      </div>
     </main>
 
     <!-- 赛中暂停弹窗（Q6） -->
@@ -2911,6 +3001,13 @@ body {
             </div>
             <p class="info-note" style="margin-top:8px;margin-bottom:0;">其他角色默认音量 38%；主推发声时自动压低至不超过 20%，所有设置即时生效并自动保存。</p>
           </div>
+          <div class="ws-card" style="margin-top:10px;margin-bottom:0;">
+            <div class="ws-card-title">🎓 新手引导</div>
+            <div class="ws-btn-row" style="margin-top:0;">
+              <button type="button" class="ws-action-btn" id="btnReplayTutorial">🎓 重温新手教程</button>
+            </div>
+            <p class="info-note" style="margin-top:6px;margin-bottom:0;">演示模式体验应援加速与肥皂泡脱困，不计入金币与夺冠战绩。</p>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-primary" id="btnCloseSettingsFooter">完成</button>
@@ -2922,11 +3019,12 @@ body {
     <div class="modal-backdrop is-hidden" id="oshiModal" role="dialog" aria-modal="true" aria-label="更换主推">
       <div class="modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">💖 更换主推</h3>
+          <h3 class="modal-title" id="oshiModalTitle">💖 更换主推</h3>
           <button type="button" class="modal-close-btn" id="btnCloseOshiModal">×</button>
         </div>
         <div class="modal-body">
-          <div class="collection-summary">
+          <div class="oshi-tutorial-intro is-hidden" id="oshiTutorialIntro">✨ 欢迎！选好心仪的她，立即开启首场体验赛！</div>
+          <div class="collection-summary" id="oshiCollectSummary">
             <span id="oshiCollectText">👑 全收集进度：0/255（0%）</span>
             <span id="oshiSlotCountText">已注册 17 槽</span>
           </div>
@@ -3241,7 +3339,8 @@ body {
       // 01_roster_and_rng.js — Deterministic PRNG, 17+ Heroine Roster & 1+6 Matchmaking
       // ============================================================
 
-      const STORAGE_KEY = "yuzu_chibi_derby_v1";
+      const STORAGE_KEY = "yuzu_chibi_derby_v2";
+      const LEGACY_STORAGE_KEYS = ["yuzu_chibi_derby_v1"];
 
       function createRng(seed) {
         let a = (Number(seed) >>> 0) || 1;
@@ -3503,9 +3602,10 @@ body {
       function loadSaveState() {
         const keys = getPeriodKeys();
         const defaults = {
-          version: 1,
+          version: 2,
           oshiId: "murasame",
           trackId: "sakura_chaos",
+          tutorialCompleted: false,
           completedMatches: 0,
           speedMul: 1,
           camMode: "oshi", // locked to Oshi camera
@@ -3534,9 +3634,20 @@ body {
         };
         try {
           const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : memStorage[STORAGE_KEY];
-          if (!raw) return defaults;
+          if (!raw) {
+            for (const legacyKey of LEGACY_STORAGE_KEYS) {
+              try {
+                if (typeof localStorage !== "undefined") {
+                  localStorage.removeItem(legacyKey);
+                } else {
+                  delete memStorage[legacyKey];
+                }
+              } catch (_) {}
+            }
+            return defaults;
+          }
           const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object") return defaults;
+          if (!parsed || typeof parsed !== "object" || Number(parsed.version) < 2) return defaults;
           const mergedPeriod = {
             daily: (parsed.periodWins && parsed.periodWins.daily && parsed.periodWins.daily.key === keys.daily)
               ? parsed.periodWins.daily : { key: keys.daily, wins: 0 },
@@ -3545,9 +3656,12 @@ body {
             monthly: (parsed.periodWins && parsed.periodWins.monthly && parsed.periodWins.monthly.key === keys.monthly)
               ? parsed.periodWins.monthly : { key: keys.monthly, wins: 0 },
           };
+          const tutorialCompleted = !!parsed.tutorialCompleted;
           return {
             ...defaults,
             ...parsed,
+            version: 2,
+            tutorialCompleted,
             camMode: "oshi",
             coins: Math.max(0, Math.floor(Number(parsed.coins) || 0)),
             totalCoinsEarned: Math.max(0, Math.floor(Number(parsed.totalCoinsEarned) || 0)),
@@ -4777,7 +4891,73 @@ body {
       // Back-compat alias pointing to the flagship sakura chaos track
       const TRACK_M1_SHOWCASE = TRACKS.find((t) => t.id === "sakura_chaos") || TRACKS[0];
 
+      // Frozen, self-contained tutorial track (NOT inside TRACKS, zero ZONE_MODULES dependency, Q14 zero text)
+      const TUTORIAL_SEED = 202701;
+      const TUTORIAL_THEME = TRACK_THEMES.sakura;
+      const TUTORIAL_PAL = TUTORIAL_THEME.palette;
+      const TRACK_TUTORIAL = {
+        id: "tutorial_sakura_v1",
+        isTutorial: true,
+        theme: TUTORIAL_THEME.id,
+        themeName: TUTORIAL_THEME.name,
+        style: "breeze",
+        styleName: "新手教学",
+        styleShort: "教学",
+        name: "樱庭教学道",
+        desc: "锁定独立的樱庭教学赛道，不受常规赛道改动影响",
+        isDark: !!TUTORIAL_THEME.isDark,
+        motif: TUTORIAL_THEME.motif,
+        railStyle: TUTORIAL_THEME.railStyle,
+        floorPattern: TUTORIAL_THEME.floorPattern,
+        terrainFill: TUTORIAL_THEME.terrainFill,
+        terrainStroke: TUTORIAL_THEME.terrainStroke,
+        palette: { ...TUTORIAL_PAL },
+        worldW: 720,
+        worldH: 4240,
+        spawnY: 112,
+        finishY: 3900,
+        bgStops: TUTORIAL_THEME.bgStops.slice(),
+        railColor: TUTORIAL_THEME.railColor,
+        railAccent: TUTORIAL_THEME.railAccent,
+        laneColor: TUTORIAL_THEME.laneColor,
+        zonePillBg: TUTORIAL_THEME.zonePillBg,
+        zonePillText: TUTORIAL_THEME.zonePillText,
+        finishText: TUTORIAL_THEME.finishText,
+        modules: [],
+        zones: [],
+        terrainPolys: [],
+        walls: [
+          { ax: 24, ay: 480, bx: 110, by: 620, thick: 16, color: TUTORIAL_PAL.wall },
+          { ax: 696, ay: 480, bx: 610, by: 620, thick: 16, color: TUTORIAL_PAL.wall },
+          { ax: 24, ay: 1600, bx: 175, by: 1820, thick: 16, color: TUTORIAL_PAL.wall },
+          { ax: 696, ay: 1600, bx: 545, by: 1820, thick: 16, color: TUTORIAL_PAL.wall },
+        ],
+        hazards: [
+          // Opening (y: 170~950): sparse pegs + central boost pad
+          { id: "tut_pegs_1", type: "pachinko", x: 360, y: 260, rows: 2, cols: 4, spacingX: 148, spacingY: 96, pegRadius: 11, color: TUTORIAL_PAL.peg },
+          { id: "tut_boost_open", type: "boost_pad", x: 360, y: 790, w: 180, h: 130, angleDeg: 90, force: 1150, maxSpeed: 760, color: TUTORIAL_PAL.boost },
+          // Mid showcase (y: 950~1830): twin mushrooms + slow 3-blade windmill
+          { id: "tut_mush_mid_l", type: "mushroom", x: 160, y: 1120, radius: 36, color: TUTORIAL_PAL.mushroom },
+          { id: "tut_mush_mid_r", type: "mushroom", x: 560, y: 1120, radius: 36, color: TUTORIAL_PAL.mushroomAlt },
+          { id: "tut_wind_mid", type: "windmill", x: 360, y: 1380, radius: 102, bladeCount: 3, speedDeg: 72, color: TUTORIAL_PAL.windmillA },
+          // Soap bubble lesson (y: 1830~2500): Oshi-only seeking bubble + breakout boost
+          { id: "tut_bubble_main", type: "soap_bubble", x: 360, y: 1980, radius: 56, maxHold: 2.0, respawnSec: 99, floatVy: -42, swayAmp: 24, swayFreq: 1.8, phase: 0, tutorialOshiOnly: true, tutorialSeekOshi: true },
+          { id: "tut_boost_breakout", type: "boost_pad", x: 360, y: 2320, w: 230, h: 130, angleDeg: 90, force: 1200, maxSpeed: 790, color: TUTORIAL_PAL.boost },
+          // Victory sprint (y: 2500~3900): staggered mushrooms + dual boost chutes
+          { id: "tut_mush_s1", type: "mushroom", x: 210, y: 2720, radius: 34, color: TUTORIAL_PAL.mushroom },
+          { id: "tut_mush_s2", type: "mushroom", x: 510, y: 2880, radius: 34, color: TUTORIAL_PAL.mushroomAlt },
+          { id: "tut_boost_s1_l", type: "boost_pad", x: 215, y: 3180, w: 155, h: 130, angleDeg: 90, force: 1200, maxSpeed: 790, color: TUTORIAL_PAL.boost },
+          { id: "tut_boost_s1_r", type: "boost_pad", x: 505, y: 3180, w: 155, h: 130, angleDeg: 90, force: 1200, maxSpeed: 790, color: TUTORIAL_PAL.boost },
+          { id: "tut_mush_s3", type: "mushroom", x: 360, y: 3440, radius: 32, color: TUTORIAL_PAL.mushroom },
+          { id: "tut_boost_fin_l", type: "boost_pad", x: 215, y: 3660, w: 160, h: 130, angleDeg: 88, force: 1240, maxSpeed: 810, color: TUTORIAL_PAL.boost },
+          { id: "tut_boost_fin_r", type: "boost_pad", x: 505, y: 3660, w: 160, h: 130, angleDeg: 92, force: 1240, maxSpeed: 810, color: TUTORIAL_PAL.boost },
+        ],
+        hazardTypes: ["pachinko", "boost_pad", "mushroom", "windmill", "soap_bubble"],
+        targetSec: "16~20s",
+      };
+
       function getTrackById(id) {
+        if (id === TRACK_TUTORIAL.id) return TRACK_TUTORIAL;
         return TRACKS.find((t) => t.id === id) || TRACK_M1_SHOWCASE;
       }
 
@@ -5114,18 +5294,33 @@ body {
         }
       }
 
-      function createMatchWorld(track, lineup, seed) {
+      function createMatchWorld(track, lineup, seed, worldOpts = null) {
         const physSeed = (Number(seed) >>> 0) || 1;
         const physRng = createRng(physSeed);
         const worldW = track.worldW || 720;
         const spawnY = track.spawnY || 118;
         const laneCount = lineup.length;
         const usableW = worldW - 140;
+        const tutorialMode = !!(track.isTutorial || (worldOpts && worldOpts.tutorialMode));
+        const orderedLineup = lineup.slice();
+        if (tutorialMode && laneCount > 1) {
+          const oshiIdx = orderedLineup.findIndex((entry) => entry && entry.isOshi);
+          const centerIdx = Math.floor(laneCount / 2);
+          if (oshiIdx >= 0 && oshiIdx !== centerIdx) {
+            const tmp = orderedLineup[oshiIdx];
+            orderedLineup[oshiIdx] = orderedLineup[centerIdx];
+            orderedLineup[centerIdx] = tmp;
+          }
+        }
 
-        const racers = lineup.map((entry, idx) => {
+        const racers = orderedLineup.map((entry, idx) => {
           const frac = laneCount <= 1 ? 0.5 : idx / (laneCount - 1);
-          const x = 70 + usableW * frac + (physRng() - 0.5) * 14;
-          const y = spawnY + (physRng() - 0.5) * 10;
+          const x = (tutorialMode && entry.isOshi)
+            ? worldW * 0.5
+            : (70 + usableW * frac + (physRng() - 0.5) * 14);
+          const y = (tutorialMode && entry.isOshi)
+            ? spawnY
+            : (spawnY + (physRng() - 0.5) * 10);
           return {
             id: idx + 1,
             charId: entry.char.id,
@@ -5134,8 +5329,8 @@ body {
             laneIdx: idx,
             x,
             y,
-            vx: (physRng() - 0.5) * 80,
-            vy: 40 + physRng() * 50,
+            vx: (tutorialMode && entry.isOshi) ? 0 : (physRng() - 0.5) * 80,
+            vy: (tutorialMode && entry.isOshi) ? 70 : (40 + physRng() * 50),
             r: RACER_RADIUS,
             angle: 0,
             angVel: 0,
@@ -5178,6 +5373,9 @@ body {
             tapFxTimer: 0,
             tapFxDir: 1,
             tapCount: 0,
+            exprKey: "normal",
+            trapVoiceCount: 0,
+            trapExprProtectUntilMs: 0,
           };
         });
 
@@ -5238,6 +5436,8 @@ body {
           track,
           seed: physSeed,
           physRng,
+          tutorialMode,
+          tutorialBubblePopped: false,
           simTime: 0,
           stepCount: 0,
           racers,
@@ -5321,6 +5521,9 @@ body {
       function popSoapBubble(world, bubbleId, source = "tap", onEvent = null) {
         const bubble = world.hazards.find((h) => h.type === "soap_bubble" && h.id === bubbleId);
         if (!bubble || bubble.state === "popped") return false;
+        if (bubble.tutorialOshiOnly && bubble.state !== "carrying" && source === "tap") {
+          return false;
+        }
         const bx = bubble.curX;
         const by = bubble.curY;
         const carrierId = bubble.carrierId;
@@ -5333,8 +5536,15 @@ body {
           if (r) {
             r.carriedByBubbleId = null;
             r.bubbleCooldown = 3.0;
-            r.vx = (world.physRng() - 0.5) * 160;
-            r.vy = 290 + (source === "tap" ? 70 : 0);
+            if (bubble.tutorialOshiOnly) {
+              world.tutorialBubblePopped = true;
+              r.vx = r.vx * 0.4;
+              r.vy = 430;
+              r.boostTimer = 0.72;
+            } else {
+              r.vx = (world.physRng() - 0.5) * 160;
+              r.vy = 290 + (source === "tap" ? 70 : 0);
+            }
             r.angVel = 0;
             r.squash = 0;
             r.stuckAnchorX = r.x;
@@ -5451,24 +5661,45 @@ body {
                 h.holdTimer = 0;
               }
             } else if (h.state === "ready") {
-              h.curX = h.baseX + Math.sin(world.simTime * (h.swayFreq || 2) + (h.phase || 0)) * (h.swayAmp || 20);
-              h.curY = h.baseY + Math.cos(world.simTime * 1.4 + (h.phase || 0)) * 12;
+              const tutOshi = (h.tutorialSeekOshi && world.tutorialMode)
+                ? world.racers.find((x) => x.isOshi && !x.finished && !isRacerCaptured(x))
+                : null;
+              if (tutOshi && tutOshi.y >= h.baseY - 320 && tutOshi.y <= h.baseY + 240) {
+                const maxStepX = 260 * dt;
+                const dx = tutOshi.x - h.curX;
+                h.curX += Math.max(-maxStepX, Math.min(maxStepX, dx));
+                h.curX = Math.max(h.radius + 20, Math.min(worldW - h.radius - 20, h.curX));
+                const targetY = tutOshi.y + 36;
+                const dy = targetY - h.curY;
+                const maxStepY = 220 * dt;
+                h.curY += Math.max(-maxStepY, Math.min(maxStepY, dy));
+              } else {
+                h.curX = h.baseX + Math.sin(world.simTime * (h.swayFreq || 2) + (h.phase || 0)) * (h.swayAmp || 20);
+                h.curY = h.baseY + Math.cos(world.simTime * 1.4 + (h.phase || 0)) * 12;
+              }
             } else if (h.state === "carrying") {
               h.holdTimer += dt;
-              h.curX += Math.sin(world.simTime * 3.2 + (h.phase || 0)) * 32 * dt;
-              h.curY += (Number(h.floatVy) || -50) * dt;
+              const holdTutorialHover = !!(h.tutorialOshiOnly && world.tutorialMode && !world.tutorialBubblePopped);
+              const floatVy = Number(h.floatVy) || -50;
+              const curHoverVy = (holdTutorialHover && h.curY <= h.baseY - 85)
+                ? Math.sin(world.simTime * 2.8) * 14
+                : floatVy;
+              h.curX += Math.sin(world.simTime * 3.2 + (h.phase || 0)) * (holdTutorialHover ? 16 : 32) * dt;
+              h.curY += curHoverVy * dt;
               h.curX = Math.max(h.radius + 20, Math.min(worldW - h.radius - 20, h.curX));
               const carrier = world.racers.find((x) => x.id === h.carrierId);
               if (carrier) {
                 carrier.x = h.curX;
                 carrier.y = h.curY;
                 carrier.vx = 0;
-                carrier.vy = Number(h.floatVy) || -50;
+                carrier.vy = curHoverVy;
                 carrier.angVel = 0;
                 carrier.squash = 0;
               }
               const baseHold = Number(h.maxHold) || 1.25;
-              const effHold = (carrier && carrier.isOshi) ? baseHold * OSHI_PASSIVE_ESCORT.bubbleHoldMul : baseHold;
+              const effHold = holdTutorialHover
+                ? 999
+                : ((carrier && carrier.isOshi) ? baseHold * OSHI_PASSIVE_ESCORT.bubbleHoldMul : baseHold);
               if (h.holdTimer >= effHold) {
                 popSoapBubble(world, h.id, "auto", onEvent);
               }
@@ -5534,7 +5765,41 @@ body {
             if (r.cheerBoostTimer > 0) {
               r.vy += (r.cheerDashAccel || OSHI_CHEER_BASE_CONFIG.dashAccelVy) * subDt;
             }
-            const baseCruiseCap = r.isOshi ? 280 + OSHI_PASSIVE_ESCORT.cruiseCapBonus : 280;
+            let baseCruiseCap = r.isOshi ? 280 + OSHI_PASSIVE_ESCORT.cruiseCapBonus : 280;
+            if (world.tutorialMode) {
+              const tutOshi = world.racers.find((x) => x.isOshi);
+              if (r.isOshi) {
+                baseCruiseCap = world.tutorialBubblePopped ? 385 : 325;
+                if (r.y >= 2400 && tutOshi) {
+                  let ahead = false;
+                  for (const other of world.racers) {
+                    if (!other.isOshi && other.y >= r.y - 20) { ahead = true; break; }
+                  }
+                  if (ahead) {
+                    baseCruiseCap = 450;
+                    if (r.vy < 360) r.vy += 420 * subDt;
+                  }
+                }
+              } else {
+                baseCruiseCap = 248;
+                if (tutOshi && !tutOshi.finished) {
+                  const lead = r.y - tutOshi.y;
+                  if (lead > 140) {
+                    baseCruiseCap = Math.max(110, 248 - (lead - 140) * 0.6);
+                  }
+                  if (r.y >= finishY - 420) {
+                    baseCruiseCap = Math.min(baseCruiseCap, Math.max(110, 220 - (r.y - (finishY - 420)) * 0.35));
+                  }
+                  if (r.y >= finishY - 120) {
+                    baseCruiseCap = 35;
+                    if (r.y > finishY - 38) {
+                      r.y = finishY - 38;
+                      if (r.vy > 0) r.vy = 0;
+                    }
+                  }
+                }
+              }
+            }
             const cruiseCap = r.cheerBoostTimer > 0
               ? Math.max(baseCruiseCap, r.cheerDashCap || OSHI_CHEER_BASE_CONFIG.dashCruiseCap)
               : baseCruiseCap;
@@ -5991,6 +6256,7 @@ body {
               const rad = Number(h.radius) || 52;
               for (const r of world.racers) {
                 if (r.finished || isRacerCaptured(r) || r.bubbleCooldown > 0) continue;
+                if (h.tutorialOshiOnly && !r.isOshi) continue;
                 if (Math.hypot(r.x - h.curX, r.y - h.curY) <= rad * 0.85 + r.r * 0.35) {
                   h.state = "carrying";
                   h.carrierId = r.id;
@@ -7848,15 +8114,11 @@ body {
             }
           }
           const largePack = estimateStateBytes() >= 40 * 1024 * 1024;
-          // 2. Apply URLs/metadata; lazily hydrate only active match chibi/slimeDiff sprites
+          // 2. Apply URLs/metadata; lazily hydrate only active match chibi/slimeDiff/expr sprites
           for (const char of ROSTER) {
             const entry = state.chars[char.id];
-            // Never eagerly decode exprSprites (not drawn on canvas)
             if (!char.exprSprites) char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
-            for (const m of EXPR_SLOT_META) {
-              releaseImg(char.exprSprites[m.exprKey]);
-              char.exprSprites[m.exprKey] = null;
-            }
+            if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
             if (!entry) {
               releaseImg(char.chibiSprite);
               releaseImg(char.slimeDiffSprite);
@@ -7864,11 +8126,18 @@ body {
               char.slimeDiffSprite = null;
               char.chibiDataUrl = null;
               char.slimeDiffDataUrl = null;
-              char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
+              for (const m of EXPR_SLOT_META) {
+                releaseImg(char.exprSprites[m.exprKey]);
+                char.exprSprites[m.exprKey] = null;
+                char.exprDataUrls[m.exprKey] = null;
+              }
               continue;
             }
             char.chibiDataUrl = resolveAssetSrc(entry.chibi);
             char.slimeDiffDataUrl = resolveAssetSrc(entry.slimeDiff);
+            for (const m of EXPR_SLOT_META) {
+              char.exprDataUrls[m.exprKey] = resolveAssetSrc(entry[m.key]);
+            }
             const shouldHydrate = lastActiveCharIds ? lastActiveCharIds.has(char.id) : !largePack;
             if (shouldHydrate) {
               if (char.chibiDataUrl) {
@@ -7889,15 +8158,28 @@ body {
                 releaseImg(char.slimeDiffSprite);
                 char.slimeDiffSprite = null;
               }
+              for (const m of EXPR_SLOT_META) {
+                const exprUrl = char.exprDataUrls[m.exprKey];
+                if (exprUrl) {
+                  const curImg = char.exprSprites[m.exprKey];
+                  if (!curImg || curImg._rawSrc !== exprUrl) {
+                    releaseImg(curImg);
+                    char.exprSprites[m.exprKey] = createImgFromDataUrl(exprUrl);
+                  }
+                } else {
+                  releaseImg(char.exprSprites[m.exprKey]);
+                  char.exprSprites[m.exprKey] = null;
+                }
+              }
             } else {
               releaseImg(char.chibiSprite);
               releaseImg(char.slimeDiffSprite);
               char.chibiSprite = null;
               char.slimeDiffSprite = null;
-            }
-            if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
-            for (const m of EXPR_SLOT_META) {
-              char.exprDataUrls[m.exprKey] = resolveAssetSrc(entry[m.key]);
+              for (const m of EXPR_SLOT_META) {
+                releaseImg(char.exprSprites[m.exprKey]);
+                char.exprSprites[m.exprKey] = null;
+              }
             }
             for (const ch of VOICE_CHANNELS) {
               char.voices[ch] = entry.voices && Array.isArray(entry.voices[ch]) ? entry.voices[ch].slice() : [];
@@ -8695,6 +8977,8 @@ body {
         "vortex",
       ]);
       const WALL_COLLISION_VOICE_EVERY = 3;
+      const TRAP_EXPR_PROTECT_MS = 2500;
+      const MUTED_NPC_EXPR_COOLDOWN_MS = 650;
 
       function createFxState(seed = 123456) {
         return {
@@ -8711,6 +8995,7 @@ body {
           // Visual/audio edge tracker so continuous slime/boost frames trigger on ENTER, not 60x/s
           activeContactKeys: new Map(), // "racerId:type" -> expiry simTime
           wallCollisionCounts: new Map(), // racerId -> distinct wall-type obstacle collision count
+          mutedNpcExprCooldownUntil: new Map(), // racerId -> simulated voice+CD expiry ms when otherVoiceEnabled=false
         };
       }
 
@@ -8845,6 +9130,49 @@ body {
         return true;
       }
 
+      function shouldApplyVoiceExpr(fxState, racer, voiceRes, nowMs) {
+        if (!racer) return false;
+        if (!voiceRes || !voiceRes.skipped) return true;
+        if (voiceRes.reason === "other_muted") {
+          const map = fxState && fxState.mutedNpcExprCooldownUntil;
+          if (!map) return true;
+          const rid = racer.id;
+          const until = map.get(rid) || 0;
+          if (nowMs < until) return false;
+          map.set(rid, nowMs + MUTED_NPC_EXPR_COOLDOWN_MS);
+          return true;
+        }
+        return false;
+      }
+
+      function applyRacerVoiceExpression(racer, voiceKind, nowMs) {
+        if (!racer) return false;
+        if (voiceKind === "wall") {
+          if (nowMs < (Number(racer.trapExprProtectUntilMs) || 0)) return false;
+          racer.exprKey = racer.exprKey === "goofy" ? "normal" : "goofy";
+          return true;
+        }
+        if (voiceKind === "trap") {
+          racer.trapVoiceCount = (Number(racer.trapVoiceCount) || 0) + 1;
+          racer.exprKey = (racer.trapVoiceCount % 2 === 1) ? "panic" : "speechless";
+          racer.trapExprProtectUntilMs = nowMs + TRAP_EXPR_PROTECT_MS;
+          return true;
+        }
+        return false;
+      }
+
+      function triggerTrapObstacleVoice(fxState, racer, hType, nowMs) {
+        if (!fxState) return null;
+        const cid = racer ? racer.charId : "murasame";
+        const isOshi = !!(racer && racer.isOshi);
+        fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
+        const voiceRes = AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+        if (shouldApplyVoiceExpr(fxState, racer, voiceRes, nowMs)) {
+          applyRacerVoiceExpression(racer, "trap", nowMs);
+        }
+        return voiceRes;
+      }
+
       function triggerWallObstacleVoiceIfDue(fxState, racer, obstacleType, edgeKey, gapMs, nowMs, hookField = "hazard") {
         if (!fxState || !shouldEmitContactEdge(fxState, edgeKey, nowMs, gapMs)) return false;
         const rid = racer ? racer.id : 0;
@@ -8855,7 +9183,10 @@ body {
         const cid = racer ? racer.charId : "murasame";
         const isOshi = !!(racer && racer.isOshi);
         fxState.lastAudioHook = { charId: cid, type: "tick", [hookField]: obstacleType, hitCount: next };
-        AudioBus.playVoice(cid, "tick", fxState.fxRng, null, { isOshi });
+        const voiceRes = AudioBus.playVoice(cid, "tick", fxState.fxRng, null, { isOshi });
+        if (shouldApplyVoiceExpr(fxState, racer, voiceRes, nowMs)) {
+          applyRacerVoiceExpression(racer, "wall", nowMs);
+        }
         return true;
       }
 
@@ -8905,21 +9236,17 @@ body {
             fxState.ripples.push({ x: payload.x, y: payload.y, r: 16, maxR: 62, life: 0, maxLife: 0.35, color: "#8b5cf6" });
             fxState.ripples.push({ x: payload.toX, y: payload.toY, r: 16, maxR: 62, life: 0, maxLife: 0.35, color: "#06b6d4" });
             AudioBus.playSe("portal");
-            fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-            AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+            triggerTrapObstacleVoice(fxState, r, hType, nowMs);
           } else if (hType === "soap_bubble") {
-            fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-            AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+            triggerTrapObstacleVoice(fxState, r, hType, nowMs);
           } else if (hType === "slime_pool" || hType === "boost_pad") {
             // Zone-entry edge guard prevents 60x/s identical frame spam while letting all racers overlap freely
             if (shouldEmitContactEdge(fxState, `${rid}:${hType}`, nowMs, 1400)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "cannon") {
             if (shouldEmitContactEdge(fxState, `${rid}:cannon`, nowMs, 800)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "cannon_fire") {
             fxState.ripples.push({ x: payload.x, y: payload.y, r: 16, maxR: 76, life: 0, maxLife: 0.36, color: payload.color || "#f59e0b" });
@@ -8973,13 +9300,11 @@ body {
             triggerWallObstacleVoiceIfDue(fxState, r, hType, `${rid}:timed_gate`, 520, nowMs, "hazard");
           } else if (hType === "conveyor") {
             if (shouldEmitContactEdge(fxState, `${rid}:conveyor`, nowMs, 1500)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "vortex") {
             if (shouldEmitContactEdge(fxState, `${rid}:vortex`, nowMs, 1400)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "vortex_eject") {
             fxState.ripples.push({ x: payload.x, y: payload.y, r: 18, maxR: 68, life: 0, maxLife: 0.36, color: payload.color || "#38bdf8" });
@@ -8990,8 +9315,7 @@ body {
           } else {
             // Fallback for unknown trap hazard types
             if (shouldEmitContactEdge(fxState, `${rid}:${hType}`, nowMs, 520)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           }
         } else if (type === "finish" && payload.rank === 1) {
@@ -9065,11 +9389,57 @@ body {
       //    ONLY Oshi gets 4.0s-cooldown cheer boost physics during active race.
       function handleWorldPointerDown(world, fxState, wx, wy, opts = {}) {
         if (!world || !fxState) return null;
+        const tutorialPrompt = (opts && opts.tutorialPrompt) || null;
+
+        if (tutorialPrompt === "prompt_bubble") {
+          for (const h of world.hazards) {
+            if (h.type !== "soap_bubble" || h.state !== "carrying" || !h.tutorialOshiOnly) continue;
+            const d = Math.hypot(wx - h.curX, wy - h.curY);
+            const hitR = (Number(h.radius) || 56) * 1.75;
+            if (d <= hitR) {
+              const popped = popSoapBubble(world, h.id, "tap", (type, payload) => {
+                handleWorldEventFx(fxState, type, payload);
+              });
+              if (popped) {
+                return { kind: "bubble_pop", bubbleId: h.id, tutorialHandled: true };
+              }
+            }
+          }
+          return { kind: "tutorial_miss" };
+        }
+
+        if (tutorialPrompt === "prompt_cheer") {
+          const oshi = world.racers.find((r) => r.isOshi && !r.finished && r.carriedByBubbleId === null && r.capturedByCannonId === null);
+          if (oshi && Math.hypot(wx - oshi.x, wy - oshi.y) <= oshi.r * 2.25) {
+            const res = triggerRacerTap1A(oshi, fxState);
+            res.isOshi = true;
+            res.cheerBoosted = false;
+            res.tutorialHandled = true;
+            const isRacing = opts && opts.isRacing !== undefined ? !!opts.isRacing : (world.simTime > 0);
+            if (isRacing && typeof applyOshiCheerBoost === "function") {
+              const cheerRes = applyOshiCheerBoost(
+                world,
+                oshi,
+                opts && opts.cheerConfig !== undefined ? opts.cheerConfig : 1,
+                (type, payload) => handleWorldEventFx(fxState, type, payload)
+              );
+              res.cheerBoosted = !!cheerRes.boosted;
+              res.cheerCooldownLeft = cheerRes.cooldownLeft;
+              res.cheerEffects = cheerRes.effects;
+              if (cheerRes.boosted) {
+                spawnOshiCheerFx(fxState, oshi, cheerRes);
+              }
+            }
+            return res;
+          }
+          return { kind: "tutorial_miss" };
+        }
 
         let bestBubble = null;
         let bestBubbleScore = Infinity;
         for (const h of world.hazards) {
           if (h.type !== "soap_bubble" || h.state === "popped") continue;
+          if (h.tutorialOshiOnly && h.state !== "carrying") continue;
           const d = Math.hypot(wx - h.curX, wy - h.curY);
           const hitR = (Number(h.radius) || 52) * 1.35;
           if (d <= hitR) {
@@ -9719,27 +10089,28 @@ body {
             ctx.restore();
           }
         } else if (h.type === "mushroom") {
+          const rad = Number(h.radius) || 42;
           ctx.save();
           const scale = 1 + (h.pulseTimer || 0) * 0.22;
           ctx.translate(h.x, h.y);
           ctx.scale(scale, scale);
           ctx.fillStyle = "#fef3c7";
-          drawRoundedRect(ctx, -11, 0, 22, h.radius * 0.72, 10);
+          drawRoundedRect(ctx, -11, 0, 22, rad * 0.72, 10);
           ctx.fill();
           ctx.fillStyle = h.color || "#f43f5e";
           ctx.beginPath();
-          ctx.arc(0, 0, h.radius, Math.PI, Math.PI * 2);
-          ctx.lineTo(h.radius, 8);
-          ctx.quadraticCurveTo(0, 18, -h.radius, 8);
+          ctx.arc(0, 0, rad, Math.PI, Math.PI * 2);
+          ctx.lineTo(rad, 8);
+          ctx.quadraticCurveTo(0, 18, -rad, 8);
           ctx.closePath();
           ctx.fill();
           ctx.strokeStyle = "#ffffff";
           ctx.lineWidth = 3;
           ctx.stroke();
           ctx.fillStyle = "#ffffff";
-          ctx.beginPath(); ctx.arc(-h.radius * 0.42, -h.radius * 0.32, 6.5, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(h.radius * 0.38, -h.radius * 0.28, 5.5, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(0, -h.radius * 0.62, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(-rad * 0.42, -rad * 0.32, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(rad * 0.38, -rad * 0.28, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, -rad * 0.62, 7.5, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         } else if (h.type === "windmill") {
           const rad = Number(h.radius) || 126;
@@ -10327,9 +10698,17 @@ body {
         const isSlimed = !!(r.inSlime || r.slimeCoatTimer > 0);
 
         const usingSlimeDiff = !!(isSlimed && char.slimeDiffSprite && char.slimeDiffSprite.complete && char.slimeDiffSprite.naturalWidth > 0);
+        const exprKey = r.exprKey || "normal";
+        const exprSprites = char.exprSprites || null;
+        const activeExprImg = exprSprites && exprSprites[exprKey] && exprSprites[exprKey].complete && exprSprites[exprKey].naturalWidth > 0
+          ? exprSprites[exprKey]
+          : null;
+        const normalExprImg = exprSprites && exprSprites.normal && exprSprites.normal.complete && exprSprites.normal.naturalWidth > 0
+          ? exprSprites.normal
+          : null;
         const activeImg = usingSlimeDiff
           ? char.slimeDiffSprite
-          : (char.chibiSprite && char.chibiSprite.complete && char.chibiSprite.naturalWidth > 0 ? char.chibiSprite : null);
+          : (activeExprImg || normalExprImg || (char.chibiSprite && char.chibiSprite.complete && char.chibiSprite.naturalWidth > 0 ? char.chibiSprite : null));
         let spriteHalfH = rad + 4;
         if (activeImg) {
           const b = getOpaqueSpriteBounds(activeImg);
@@ -10665,7 +11044,85 @@ body {
         }
       }
 
-      function renderDerbyFrame(ctx, canvasW, canvasH, world, fxState, camState, camMode, dt) {
+      function drawTutorialSpotlight(ctx, canvasW, canvasH, cam, overlay) {
+        if (!ctx || !cam || !overlay || !overlay.active) return;
+        const sx = (Number(overlay.targetX) - (cam.offsetX || 0)) * cam.scale;
+        const sy = (Number(overlay.targetY) - (cam.y || 0)) * cam.scale;
+        if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
+        const t = Number(overlay.uiTime) || 0;
+        const isBubble = overlay.mode === "prompt_bubble";
+        const nudge = Math.max(0, Number(overlay.nudgePulse) || 0);
+        const uiScale = Math.max(0.5, canvasW / 720);
+        const baseR = (Number(overlay.radius) || (isBubble ? 82 : 68)) * cam.scale;
+        const pulse = 1 + 0.06 * Math.sin(t * 5.2) + nudge * 0.14;
+        const holeR = Math.max(36 * uiScale, baseR * pulse);
+
+        // Soft vignette spotlight leaving the target crystal clear
+        ctx.save();
+        const grad = ctx.createRadialGradient(sx, sy, holeR * 0.62, sx, sy, holeR * 2.15);
+        grad.addColorStop(0, "rgba(15, 23, 42, 0)");
+        grad.addColorStop(0.62, "rgba(15, 23, 42, 0.16)");
+        grad.addColorStop(1, "rgba(15, 23, 42, 0.46)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvasW, canvasH);
+
+        // Expanding ripple rings (60fps real time, unaffected by slow motion)
+        const primaryColor = isBubble ? "#38bdf8" : "#fb7185";
+        const accentColor = "#fde047";
+        for (let i = 0; i < 2; i++) {
+          const p = (t * 0.95 + i * 0.5) % 1;
+          const rr = holeR * (0.86 + p * 0.65);
+          ctx.save();
+          ctx.globalAlpha = (1 - p) * (0.82 + nudge * 0.18);
+          ctx.strokeStyle = i === 0 ? accentColor : primaryColor;
+          ctx.lineWidth = (4.5 - p * 2.0 + nudge * 2.0) * uiScale;
+          ctx.beginPath();
+          ctx.arc(sx, sy, rr, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Crisp inner target ring
+        ctx.save();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = (3.4 + nudge * 1.4) * uiScale;
+        ctx.beginPath();
+        ctx.arc(sx, sy, holeR * 0.88, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Rotating dashed reticle
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(t * (isBubble ? -1.4 : 1.25));
+        ctx.strokeStyle = isBubble ? "#7dd3fc" : "#fde047";
+        ctx.lineWidth = (3.6 + nudge * 1.6) * uiScale;
+        ctx.setLineDash([12 * uiScale, 10 * uiScale]);
+        ctx.beginPath();
+        ctx.arc(0, 0, holeR * 1.02, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Bouncing finger pointer offset to bottom-right so it never blocks character face
+        const bob = Math.sin(t * 7.5) * 9 * uiScale;
+        const fx = Math.min(canvasW - 40 * uiScale, sx + holeR * 0.62 + bob * 0.42);
+        const fy = Math.min(canvasH - 40 * uiScale, sy + holeR * 0.62 + bob);
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(-0.42);
+        ctx.font = `${Math.round((46 + nudge * 10) * uiScale)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.shadowColor = "rgba(15, 23, 42, 0.55)";
+        ctx.shadowBlur = 10 * uiScale;
+        ctx.shadowOffsetY = 4 * uiScale;
+        ctx.fillText("👆", 0, 0);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function renderDerbyFrame(ctx, canvasW, canvasH, world, fxState, camState, camMode, dt, tutorialOverlay = null) {
         if (!ctx || !world) return;
         const cam = computeCameraTransform(canvasW, canvasH, world, camState, camMode, dt);
         const camTop = cam.y - 160;
@@ -10733,6 +11190,9 @@ body {
 
         drawFxLayer(ctx, fxState, !!world.track.isDark);
         ctx.restore();
+        if (tutorialOverlay && tutorialOverlay.active) {
+          drawTutorialSpotlight(ctx, canvasW, canvasH, cam, tutorialOverlay);
+        }
         drawOffscreenIndicators(ctx, canvasW, canvasH, world, cam);
       }
       // ============================================================
@@ -10816,6 +11276,9 @@ body {
         // Pooled DOM state for left vertical race progress rail
         progressNodesById: new Map(),
         pooledWorldSeed: -1,
+        // Home screen pseudo-random 4-choice expression swap state
+        homeOshiExprKey: "normal",
+        homeOshiExprDeck: { charId: null, queue: [], lastKey: "normal" },
         // Live background race updates inside result modal after skipping wait
         resultLive: {
           active: false,
@@ -10824,12 +11287,30 @@ body {
           orderKey: "",
           rowsById: new Map(),
         },
+        // First-time onboarding tutorial state (Q15)
+        tutorial: {
+          active: false,
+          isReplay: false,
+          onboardingPicker: false,
+          stage: "idle", // "idle" | "await_cheer" | "prompt_cheer" | "await_bubble" | "prompt_bubble" | "free_sprint" | "done"
+          timeScale: 1,
+          targetTimeScale: 1,
+          uiTime: 0,
+          promptElapsedSec: 0,
+          bubbleDelaySec: 0,
+          toastTimer: 0,
+          nudgePulse: 0,
+          cheerDone: false,
+          bubblePopped: false,
+          lastResultNote: "",
+        },
       };
 
       appState.currentTrack = getTrackById(appState.save.trackId);
       AudioBus.configureFromSave(appState.save);
 
       function isSpeedToggleUnlocked() {
+        if (appState.tutorial && appState.tutorial.active) return false;
         return (Number(appState.save.completedMatches) || 0) >= 2;
       }
 
@@ -10864,11 +11345,87 @@ body {
         }
       }
 
+      function getCharExprDataUrl(char, exprKey = "normal") {
+        if (!char) return null;
+        const urls = char.exprDataUrls || null;
+        return (urls && urls[exprKey]) || (urls && urls.normal) || char.chibiDataUrl || null;
+      }
+
+      function resetHomeOshiExpr(charId = null) {
+        const targetId = charId || (appState.save && appState.save.oshiId) || null;
+        appState.homeOshiExprKey = "normal";
+        appState.homeOshiExprDeck = { charId: targetId, queue: [], lastKey: "normal" };
+      }
+
+      function pickNextHomeOshiExpr(charId, rng = null) {
+        const char = getCharacterById(charId);
+        const urls = (char && char.exprDataUrls) || {};
+        const keys = EXPR_SLOT_META
+          .map((m) => m.exprKey)
+          .filter((k) => !!urls[k]);
+        if (keys.length === 0) {
+          appState.homeOshiExprKey = "normal";
+          return "normal";
+        }
+        if (keys.length === 1) {
+          appState.homeOshiExprKey = keys[0];
+          return keys[0];
+        }
+        const deck = appState.homeOshiExprDeck;
+        if (!deck || deck.charId !== char.id) {
+          appState.homeOshiExprDeck = {
+            charId: char.id,
+            queue: [],
+            lastKey: appState.homeOshiExprKey || "normal",
+          };
+        }
+        const activeDeck = appState.homeOshiExprDeck;
+        activeDeck.queue = activeDeck.queue.filter((k) => keys.includes(k));
+        if (activeDeck.queue.length === 0) {
+          const sample = typeof rng === "function" ? rng : Math.random;
+          const nextQueue = keys.slice();
+          for (let i = nextQueue.length - 1; i > 0; i--) {
+            const r = Math.max(0, Math.min(0.999999999, Number(sample()) || 0));
+            const j = Math.floor(r * (i + 1));
+            const tmp = nextQueue[i];
+            nextQueue[i] = nextQueue[j];
+            nextQueue[j] = tmp;
+          }
+          if (nextQueue.length > 1 && nextQueue[nextQueue.length - 1] === activeDeck.lastKey) {
+            const r = Math.max(0, Math.min(0.999999999, Number(sample()) || 0));
+            const swapIdx = Math.floor(r * (nextQueue.length - 1));
+            const lastIdx = nextQueue.length - 1;
+            const tmp = nextQueue[lastIdx];
+            nextQueue[lastIdx] = nextQueue[swapIdx];
+            nextQueue[swapIdx] = tmp;
+          }
+          activeDeck.queue = nextQueue;
+        }
+        const nextKey = activeDeck.queue.pop();
+        activeDeck.lastKey = nextKey;
+        appState.homeOshiExprKey = nextKey;
+        return nextKey;
+      }
+
+      function onHomeOshiAvatarClick(rng = null) {
+        const oid = appState.save.oshiId;
+        playSelectOshiVoice(oid);
+        const exprKey = pickNextHomeOshiExpr(oid, rng);
+        renderHomeScreen();
+        return { charId: oid, exprKey };
+      }
+
       function renderHomeScreen() {
         const oshi = getCharacterById(appState.save.oshiId);
         const wm = getWorkMeta(oshi.workId);
         const collectProg = getCollectionProgress(appState.save);
         const coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0));
+
+        if (appState.homeOshiExprDeck.charId && appState.homeOshiExprDeck.charId !== oshi.id) {
+          resetHomeOshiExpr(oshi.id);
+        } else if (!appState.homeOshiExprDeck.charId) {
+          appState.homeOshiExprDeck.charId = oshi.id;
+        }
 
         const coinsBtn = el("btnHomeCoins");
         if (coinsBtn) {
@@ -10887,8 +11444,9 @@ body {
 
         const visual = el("homeOshiVisual");
         if (visual) {
-          if (oshi.chibiDataUrl) {
-            visual.innerHTML = `<img src="${escHtml(oshi.chibiDataUrl)}" alt="${escHtml(oshi.name)}" class="home-oshi-img" />`;
+          const homeSpriteUrl = getCharExprDataUrl(oshi, appState.homeOshiExprKey);
+          if (homeSpriteUrl) {
+            visual.innerHTML = `<img src="${escHtml(homeSpriteUrl)}" alt="${escHtml(oshi.name)}" class="home-oshi-img" />`;
           } else {
             visual.innerHTML = `<span class="home-oshi-fallback" style="background:${escHtml(oshi.color)}">${escHtml(oshi.emblem)}</span>`;
           }
@@ -11028,6 +11586,12 @@ body {
           if (t1) tasks.push(t1);
           const t2 = waitForImageElementReady(ch.slimeDiffSprite);
           if (t2) tasks.push(t2);
+          if (ch.exprSprites && typeof ch.exprSprites === "object") {
+            for (const m of EXPR_SLOT_META) {
+              const tExpr = waitForImageElementReady(ch.exprSprites[m.exprKey]);
+              if (tExpr) tasks.push(tExpr);
+            }
+          }
         }
 
         if (canPreloadAudio()) {
@@ -11079,9 +11643,19 @@ body {
           const tImg = waitForImageElementReady(img);
           if (tImg) tasks.push(tImg);
         }
+        const oid = appState.save && appState.save.oshiId;
+        const oshi = oid ? getCharacterById(oid) : null;
+        if (oshi && oshi.exprDataUrls && typeof Image !== "undefined") {
+          for (const m of EXPR_SLOT_META) {
+            const url = oshi.exprDataUrls[m.exprKey];
+            if (!url) continue;
+            const img = new Image();
+            img.src = url;
+            const tExpr = waitForImageElementReady(img);
+            if (tExpr) tasks.push(tExpr);
+          }
+        }
         if (canPreloadAudio()) {
-          const oid = appState.save && appState.save.oshiId;
-          const oshi = oid ? getCharacterById(oid) : null;
           if (oshi) {
             const hasTouch = !!(oshi.voices && Array.isArray(oshi.voices.touch) && oshi.voices.touch.length > 0);
             const clip = AudioBus.peekNextPoolClip(oid, hasTouch ? "touch" : "tap");
@@ -11343,6 +11917,138 @@ body {
         }
       }
 
+      function setTutorialBanner(visible, title = "", sub = "", variant = "") {
+        const banner = el("tutorialPromptBanner");
+        const titleEl = el("tutorialPromptTitle");
+        const subEl = el("tutorialPromptSub");
+        if (!banner) return;
+        if (!visible) {
+          banner.classList.add("is-hidden");
+          banner.classList.remove("is-bubble", "is-celebrate", "is-nudge");
+          banner.setAttribute("aria-hidden", "true");
+          return;
+        }
+        if (titleEl) titleEl.textContent = title;
+        if (subEl) subEl.textContent = sub;
+        banner.classList.remove("is-hidden", "is-bubble", "is-celebrate");
+        if (variant === "bubble") banner.classList.add("is-bubble");
+        else if (variant === "celebrate") banner.classList.add("is-celebrate");
+        banner.setAttribute("aria-hidden", "false");
+      }
+
+      function triggerTutorialBannerNudge() {
+        appState.tutorial.nudgePulse = 1.0;
+        const banner = el("tutorialPromptBanner");
+        if (!banner || banner.classList.contains("is-hidden")) return;
+        banner.classList.remove("is-nudge");
+        if (typeof banner.offsetWidth === "number") void banner.offsetWidth;
+        banner.classList.add("is-nudge");
+      }
+
+      function resetTutorialState() {
+        const tut = appState.tutorial;
+        tut.active = false;
+        tut.isReplay = false;
+        tut.onboardingPicker = false;
+        tut.stage = "idle";
+        tut.timeScale = 1;
+        tut.targetTimeScale = 1;
+        tut.uiTime = 0;
+        tut.promptElapsedSec = 0;
+        tut.bubbleDelaySec = 0;
+        tut.toastTimer = 0;
+        tut.nudgePulse = 0;
+        tut.cheerDone = false;
+        tut.bubblePopped = false;
+        setTutorialBanner(false);
+      }
+
+      function getTutorialSpotlightOverlay() {
+        const tut = appState.tutorial;
+        if (!tut || !tut.active || !appState.world || appState.phase !== "racing") return null;
+        if (tut.stage === "prompt_cheer") {
+          const oshi = appState.world.racers.find((r) => r.isOshi && !r.finished);
+          if (!oshi) return null;
+          return {
+            active: true,
+            mode: "prompt_cheer",
+            targetX: oshi.x,
+            targetY: oshi.y,
+            radius: 68,
+            uiTime: tut.uiTime,
+            nudgePulse: tut.nudgePulse,
+          };
+        }
+        if (tut.stage === "prompt_bubble") {
+          const bubble = appState.world.hazards.find((h) => h.type === "soap_bubble" && h.tutorialOshiOnly && h.state === "carrying");
+          if (!bubble) return null;
+          return {
+            active: true,
+            mode: "prompt_bubble",
+            targetX: bubble.curX,
+            targetY: bubble.curY,
+            radius: (Number(bubble.radius) || 56) + 26,
+            uiTime: tut.uiTime,
+            nudgePulse: tut.nudgePulse,
+          };
+        }
+        return null;
+      }
+
+      function stepTutorialFlow(rawDt) {
+        const tut = appState.tutorial;
+        if (!tut || !tut.active || !appState.world) return;
+        const dt = Math.max(0, Number.isFinite(rawDt) ? rawDt : 0);
+        tut.uiTime += dt;
+        if (tut.nudgePulse > 0) {
+          tut.nudgePulse = Math.max(0, tut.nudgePulse - dt * 2.2);
+        }
+
+        if (tut.toastTimer > 0) {
+          tut.toastTimer = Math.max(0, tut.toastTimer - dt);
+          if (tut.toastTimer <= 0 && (tut.stage === "await_bubble" || tut.stage === "free_sprint")) {
+            setTutorialBanner(false);
+          }
+        }
+
+        const oshi = appState.world.racers.find((r) => r.isOshi);
+        if (!oshi) return;
+
+        if (tut.stage === "await_cheer") {
+          if (appState.world.simTime >= 1.25 && oshi.y >= 460 && !oshi.finished && !isRacerCaptured(oshi)) {
+            oshi.cheerCooldown = 0;
+            tut.stage = "prompt_cheer";
+            tut.promptElapsedSec = 0;
+            tut.targetTimeScale = 0.10;
+            tut.timeScale = 0.10;
+            setTutorialBanner(true, "💖 点击你的主推，发动应援冲刺！", "极慢动作引导 · 点击高亮圈内角色", "cheer");
+          }
+        } else if (tut.stage === "prompt_cheer") {
+          tut.promptElapsedSec += dt;
+          if (tut.promptElapsedSec > 3.0 && oshi.y >= 1150) {
+            tut.targetTimeScale = 0.02;
+          }
+        } else if (tut.stage === "await_bubble") {
+          if (oshi.carriedByBubbleId === "tut_bubble_main") {
+            tut.bubbleDelaySec += dt;
+            if (tut.bubbleDelaySec >= 0.22) {
+              tut.stage = "prompt_bubble";
+              tut.promptElapsedSec = 0;
+              tut.targetTimeScale = 0.08;
+              tut.timeScale = 0.08;
+              setTutorialBanner(true, "🫧 被肥皂泡卷走了！快点击戳破脱困！", "极慢动作引导 · 点击泡泡即可戳破", "bubble");
+            }
+          }
+        }
+
+        // Smoothly lerp timeScale back when exiting slow motion
+        if (tut.targetTimeScale > tut.timeScale) {
+          tut.timeScale = Math.min(tut.targetTimeScale, tut.timeScale + dt * 5.0);
+        } else if (tut.targetTimeScale < tut.timeScale) {
+          tut.timeScale = Math.max(tut.targetTimeScale, tut.timeScale - dt * 5.0);
+        }
+      }
+
       function renderCurrentCanvasFrame(dt = 0) {
         const wsDrawer = el("workshopDrawer");
         const wsOpen = !!(wsDrawer && !wsDrawer.classList.contains("is-hidden"));
@@ -11358,7 +12064,8 @@ body {
               appState.fxState,
               appState.camState,
               appState.save.camMode,
-              dt
+              dt,
+              getTutorialSpotlightOverlay()
             );
           }
         }
@@ -11562,16 +12269,18 @@ body {
         AssetStore.hydrateMatchSprites(Array.from(ids));
       }
 
-      function prepareMatch(newSeed, trackOverride) {
+      function prepareMatch(newSeed, trackOverride, worldOpts = null) {
         if (trackOverride) {
           appState.currentTrack = trackOverride;
-          appState.save.trackId = trackOverride.id;
-          persistSaveState(appState.save);
+          if (!trackOverride.isTutorial) {
+            appState.save.trackId = trackOverride.id;
+            persistSaveState(appState.save);
+          }
         }
         if (newSeed !== undefined) appState.currentSeed = newSeed;
         AudioBus.setOshiId(appState.save.oshiId);
         const lineup = buildMatchLineup(ROSTER, appState.save.oshiId, appState.currentSeed);
-        appState.world = createMatchWorld(appState.currentTrack, lineup, appState.currentSeed);
+        appState.world = createMatchWorld(appState.currentTrack, lineup, appState.currentSeed, worldOpts);
         appState.fxState = createFxState(appState.currentSeed);
         appState.camState = createCameraState();
         appState.phase = "home";
@@ -11582,6 +12291,49 @@ body {
         syncHudUI();
       }
 
+      function startTutorialRace(opts = null) {
+        if (appState.transition.active) return false;
+        const skipCountdown = !!(opts && opts.skipCountdown);
+        const isReplay = !!(opts && opts.isReplay);
+        return runIrisTransition(() => {
+          AudioBus.stopBgm();
+          AudioBus.stopAllVoices({ reason: "tutorial_transition" });
+          cancelRaceCountdown();
+          resetResultLiveState();
+          resetTutorialState();
+          closeAllOverlays();
+          appState.paused = false;
+          appState.tutorial.active = true;
+          appState.tutorial.isReplay = isReplay;
+          appState.tutorial.onboardingPicker = false;
+          appState.tutorial.stage = "await_cheer";
+          appState.tutorial.timeScale = 1;
+          appState.tutorial.targetTimeScale = 1;
+          prepareMatch(TUTORIAL_SEED, TRACK_TUTORIAL, { tutorialMode: true });
+          if (skipCountdown) {
+            startRace();
+            renderCurrentCanvasFrame(0);
+          } else {
+            appState.phase = "countdown";
+            appState.countdown.active = true;
+            appState.countdown.awaitingIris = true;
+            appState.countdown.stepIndex = -1;
+            appState.countdown.elapsedSec = 0;
+            appState.countdown.goBannerSec = 0;
+            renderCountdownOverlay("", false);
+            syncHudUI();
+            resizeCanvasToStage();
+            renderCurrentCanvasFrame(0);
+          }
+        }, () => {
+          if (!skipCountdown) beginRaceCountdown();
+        }, Object.assign({
+          preload: preloadMatchResources,
+          onBeforeOpen: () => renderCurrentCanvasFrame(0),
+          loadingText: "正在准备新手赛场...",
+        }, opts || {}));
+      }
+
       function startRandomRace(opts = null) {
         if (appState.transition.active) return false;
         const skipCountdown = !!(opts && opts.skipCountdown);
@@ -11590,6 +12342,7 @@ body {
           AudioBus.stopAllVoices({ reason: "race_transition" });
           cancelRaceCountdown();
           resetResultLiveState();
+          resetTutorialState();
           closeAllOverlays();
           appState.paused = false;
           const nextTrack = pickRandomTrack(appState.currentTrack && appState.currentTrack.id);
@@ -11668,13 +12421,22 @@ body {
         AudioBus.stopBgm();
         AudioBus.stopAllVoices({ reason: "restart" });
         cancelRaceCountdown();
+        if (appState.tutorial && appState.tutorial.active) {
+          return startTutorialRace(Object.assign({ isReplay: appState.tutorial.isReplay }, opts || {}));
+        }
         return startRandomRace(opts);
       }
 
       function returnToHome(opts = null) {
         if (appState.transition.active) return false;
         return runIrisTransition(() => {
+          if (appState.tutorial && appState.tutorial.active && !appState.tutorial.isReplay) {
+            appState.save.tutorialCompleted = true;
+            persistSaveState(appState.save);
+          }
           cancelRaceCountdown();
+          resetTutorialState();
+          resetHomeOshiExpr(appState.save && appState.save.oshiId);
           appState.paused = false;
           appState.phase = "home";
           AudioBus.stopBgm();
@@ -11705,40 +12467,68 @@ body {
       function finalizeMatchResult(opts = null) {
         if (appState.phase === "finished" || !appState.world) return false;
         const skippedWait = !!(opts && opts.skippedWait);
+        const wasTutorial = !!(appState.tutorial && appState.tutorial.active);
+        const wasReplay = wasTutorial && !!appState.tutorial.isReplay;
         appState.phase = "finished";
-        appState.save.completedMatches = (Number(appState.save.completedMatches) || 0) + 1;
+
+        if (wasTutorial) {
+          appState.save.tutorialCompleted = true;
+          appState.tutorial.lastResultNote = wasReplay
+            ? "🎓 教程重温完成（演示模式不计入战绩）"
+            : "🎓 新手首战告捷！你已掌握应援与脱困技巧！";
+        } else {
+          appState.tutorial.lastResultNote = "";
+        }
 
         const sorted = getSortedStandings(appState.world);
         const champ = sorted[0];
         const oshiIdx = sorted.findIndex((r) => r.isOshi);
         const oshiRank = oshiIdx >= 0 ? oshiIdx + 1 : sorted.length;
-        const coinReward = getRankCoinReward(oshiRank);
-        appState.save.coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0)) + coinReward;
-        appState.save.totalCoinsEarned = Math.max(0, Math.floor(Number(appState.save.totalCoinsEarned) || 0)) + coinReward;
-        const coinInfo = {
-          rank: oshiRank,
-          reward: coinReward,
-          balance: appState.save.coins,
-          canUpgrade: canAffordAnyUpgrade(appState.save),
-        };
-        if (champ) {
-          const prevCharWins = appState.save.charWins[champ.charId] || 0;
-          appState.save.charWins[champ.charId] = prevCharWins + 1;
-          if (champ.isOshi) {
-            const prevOshiWins = appState.save.oshiWins[champ.charId] || 0;
-            appState.save.oshiWins[champ.charId] = prevOshiWins + 1;
-            appState.save.totalOshiWins = (appState.save.totalOshiWins || 0) + 1;
-            bumpPeriodWins(appState.save, 1);
+        let coinInfo = null;
+
+        if (!wasReplay) {
+          appState.save.completedMatches = (Number(appState.save.completedMatches) || 0) + 1;
+          const coinReward = getRankCoinReward(oshiRank);
+          appState.save.coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0)) + coinReward;
+          appState.save.totalCoinsEarned = Math.max(0, Math.floor(Number(appState.save.totalCoinsEarned) || 0)) + coinReward;
+          coinInfo = {
+            rank: oshiRank,
+            reward: coinReward,
+            balance: appState.save.coins,
+            canUpgrade: canAffordAnyUpgrade(appState.save),
+          };
+          if (champ) {
+            const prevCharWins = appState.save.charWins[champ.charId] || 0;
+            appState.save.charWins[champ.charId] = prevCharWins + 1;
+            if (champ.isOshi) {
+              const prevOshiWins = appState.save.oshiWins[champ.charId] || 0;
+              appState.save.oshiWins[champ.charId] = prevOshiWins + 1;
+              appState.save.totalOshiWins = (appState.save.totalOshiWins || 0) + 1;
+              bumpPeriodWins(appState.save, 1);
+            }
           }
         }
         persistSaveState(appState.save);
+
+        if (wasTutorial) {
+          appState.tutorial.active = false;
+          appState.tutorial.stage = "done";
+          appState.tutorial.timeScale = 1;
+          appState.tutorial.targetTimeScale = 1;
+          setTutorialBanner(false);
+        }
+
         const hasUnfinished = !appState.world.allFinished && sorted.some((r) => !r.finished);
         appState.resultLive.active = hasUnfinished;
         appState.resultLive.skippedWait = skippedWait;
         appState.resultLive.tick = 0;
         appState.resultLive.orderKey = "";
         syncHudUI();
-        openResultModal(sorted, coinInfo, { skippedWait, liveRacing: hasUnfinished });
+        openResultModal(sorted, coinInfo, {
+          skippedWait,
+          liveRacing: hasUnfinished,
+          tutorialNote: appState.tutorial.lastResultNote,
+        });
         return true;
       }
 
@@ -11883,10 +12673,15 @@ body {
         }
         if (sub) {
           const collectProg = getCollectionProgress(appState.save);
-          const unlockNote = isSpeedToggleUnlocked()
-            ? "已解锁 2x 倍速"
-            : `再完赛 ${Math.max(0, 2 - appState.save.completedMatches)} 局解锁 2x 倍速`;
-          sub.textContent = `${appState.currentTrack.name} · ${unlockNote} · 全收集 ${collectProg.currentWins}/${collectProg.targetWins}（${collectProg.pct}%）`;
+          const tutorialNote = opts && typeof opts.tutorialNote === "string" ? opts.tutorialNote : "";
+          if (tutorialNote) {
+            sub.textContent = `${tutorialNote} · 全收集 ${collectProg.currentWins}/${collectProg.targetWins}（${collectProg.pct}%）`;
+          } else {
+            const unlockNote = isSpeedToggleUnlocked()
+              ? "已解锁 2x 倍速"
+              : `再完赛 ${Math.max(0, 2 - appState.save.completedMatches)} 局解锁 2x 倍速`;
+            sub.textContent = `${appState.currentTrack.name} · ${unlockNote} · 全收集 ${collectProg.currentWins}/${collectProg.targetWins}（${collectProg.pct}%）`;
+          }
         }
         if (coinBanner) {
           if (coinInfo) {
@@ -12122,6 +12917,7 @@ body {
             if (!cid) return;
             appState.save.oshiId = cid;
             persistSaveState(appState.save);
+            resetHomeOshiExpr(cid);
             AudioBus.setOshiId(cid);
             playSelectOshiVoice(cid);
             if (appState.phase !== "racing") {
@@ -12830,10 +13626,35 @@ body {
         closeModal("coinLikeModal");
       }
 
-      function openOshiModal() {
+      function openOshiModal(opts = null) {
         const modal = el("oshiModal");
         if (!modal) return;
+        const onboarding = !!(opts && opts.onboarding);
+        const isReplay = !!(opts && opts.isReplay);
+        appState.tutorial.onboardingPicker = onboarding;
+        appState.tutorial.isReplay = isReplay;
         appState.pendingOshiId = appState.save.oshiId;
+
+        const titleEl = el("oshiModalTitle");
+        const closeBtn = el("btnCloseOshiModal");
+        const introEl = el("oshiTutorialIntro");
+        const summaryEl = el("oshiCollectSummary");
+        const confirmBtn = el("btnConfirmOshi");
+
+        if (titleEl) {
+          titleEl.textContent = onboarding
+            ? (isReplay ? "🎓 选择角色重温教程" : "✨ 选择你的首位主推")
+            : "💖 更换主推";
+        }
+        if (closeBtn) closeBtn.classList.toggle("is-hidden", onboarding && !isReplay);
+        if (introEl) introEl.classList.toggle("is-hidden", !onboarding);
+        if (summaryEl) summaryEl.classList.toggle("is-hidden", onboarding);
+        if (confirmBtn) {
+          confirmBtn.textContent = onboarding
+            ? (isReplay ? "🎓 选好了，开始重温！" : "🏁 选好了，立即开跑！")
+            : "确认设为当前主推";
+        }
+
         renderOshiGrid();
         modal.classList.remove("is-hidden");
       }
@@ -12870,10 +13691,39 @@ body {
         if (!appState.world || appState.phase !== "racing" || appState.paused || appState.transition.active) {
           return null;
         }
+        const tut = appState.tutorial;
+        const tutorialPrompt = (tut && tut.active && (tut.stage === "prompt_cheer" || tut.stage === "prompt_bubble"))
+          ? tut.stage
+          : null;
         const hit = handleWorldPointerDown(appState.world, appState.fxState, wx, wy, {
           isRacing: true,
           cheerConfig: getOshiCheerConfig(appState.save),
+          tutorialPrompt,
         });
+        if (tutorialPrompt === "prompt_cheer") {
+          if (hit && hit.tutorialHandled) {
+            tut.cheerDone = true;
+            tut.stage = "await_bubble";
+            tut.targetTimeScale = 1.0;
+            tut.toastTimer = 1.8;
+            setTutorialBanner(true, "✨ 太棒了！继续向前冲刺！", "应援加速已生效", "celebrate");
+            return hit;
+          }
+          triggerTutorialBannerNudge();
+          return hit;
+        }
+        if (tutorialPrompt === "prompt_bubble") {
+          if (hit && hit.kind === "bubble_pop" && hit.tutorialHandled) {
+            tut.bubblePopped = true;
+            tut.stage = "free_sprint";
+            tut.targetTimeScale = 1.0;
+            tut.toastTimer = 2.2;
+            setTutorialBanner(true, "🎉 漂亮脱困！一口气冲线夺冠吧！", "终点就在前方", "celebrate");
+            return hit;
+          }
+          triggerTutorialBannerNudge();
+          return hit;
+        }
         if (hit) return hit;
         if (canSkipFinishWait(appState.world) && skipFinishWaitToResult()) {
           return { kind: "skip_finish_wait" };
@@ -12895,7 +13745,7 @@ body {
         // Home Screen
         el("btnHomeStartRace")?.addEventListener("click", () => startRandomRace());
         el("btnHomeChangeOshi")?.addEventListener("click", () => openOshiModal());
-        el("btnHomeOshiAvatar")?.addEventListener("click", () => playSelectOshiVoice(appState.save.oshiId));
+        el("btnHomeOshiAvatar")?.addEventListener("click", () => onHomeOshiAvatarClick());
         el("btnHomeCoins")?.addEventListener("click", () => openCoinLikeModal());
         el("btnHomeSettings")?.addEventListener("click", () => openSettingsModal());
         el("btnHomeCollect")?.addEventListener("click", () => openCollectModal());
@@ -12921,6 +13771,14 @@ body {
         el("btnCloseSettingsModal")?.addEventListener("click", () => closeSettingsModal());
         el("btnCloseSettingsFooter")?.addEventListener("click", () => closeSettingsModal());
         el("btnWsOpenSettings")?.addEventListener("click", () => openSettingsModal());
+        el("btnReplayTutorial")?.addEventListener("click", () => {
+          closeModal("settingsModal");
+          closeModal("pauseModal");
+          if (appState.phase === "racing" && appState.paused) {
+            appState.paused = false;
+          }
+          openOshiModal({ onboarding: true, isReplay: true });
+        });
         el("chkAudioMuted")?.addEventListener("change", (ev) => {
           const muted = !!ev.target.checked;
           appState.save.audioMuted = muted;
@@ -12938,14 +13796,27 @@ body {
         el("btnCloseCoinLikeFooter")?.addEventListener("click", () => closeCoinLikeModal());
 
         // Oshi Picker Modal
-        el("btnCloseOshiModal")?.addEventListener("click", () => closeModal("oshiModal"));
+        el("btnCloseOshiModal")?.addEventListener("click", () => {
+          if (appState.tutorial.onboardingPicker && !appState.tutorial.isReplay) return;
+          appState.tutorial.onboardingPicker = false;
+          appState.tutorial.isReplay = false;
+          closeModal("oshiModal");
+        });
         el("btnConfirmOshi")?.addEventListener("click", () => {
+          const isOnboarding = !!appState.tutorial.onboardingPicker;
+          const isReplay = !!appState.tutorial.isReplay;
           if (appState.pendingOshiId) {
             appState.save.oshiId = appState.pendingOshiId;
             persistSaveState(appState.save);
+            resetHomeOshiExpr(appState.pendingOshiId);
           }
+          appState.tutorial.onboardingPicker = false;
           closeModal("oshiModal");
-          prepareMatch(generateMatchSeed());
+          if (isOnboarding) {
+            startTutorialRace({ isReplay });
+          } else {
+            prepareMatch(generateMatchSeed());
+          }
         });
         el("oshiFilterRow")?.querySelectorAll("[data-work]").forEach((chip) => {
           chip.addEventListener("click", () => {
@@ -13377,8 +14248,12 @@ body {
           advanceRaceCountdown(rawDt);
         } else if (appState.phase === "racing" && !appState.paused && appState.world) {
           advanceRaceCountdown(rawDt);
+          stepTutorialFlow(rawDt);
           const speedMul = getEffectiveSpeedMul();
-          appState.accumSec += rawDt * speedMul;
+          const tutScale = (appState.tutorial && appState.tutorial.active)
+            ? Math.max(0.01, Number(appState.tutorial.timeScale) || 1)
+            : 1;
+          appState.accumSec += rawDt * speedMul * tutScale;
           let guard = 0;
           while (appState.accumSec >= FIXED_DT && guard < 8) {
             appState.accumSec -= FIXED_DT;
@@ -13401,7 +14276,10 @@ body {
         }
 
         if (appState.phase !== "home" && appState.phase !== "countdown" && !appState.paused) {
-          stepFxState(appState.world, appState.fxState, rawDt);
+          const fxScale = (appState.tutorial && appState.tutorial.active)
+            ? Math.max(0.25, Number(appState.tutorial.timeScale) || 1)
+            : 1;
+          stepFxState(appState.world, appState.fxState, rawDt * fxScale);
         }
 
         renderCurrentCanvasFrame((appState.paused || appState.phase === "countdown") ? 0 : rawDt);
@@ -13419,6 +14297,8 @@ body {
         WALL_COLLISION_HAZARD_TYPES,
         TRAP_HAZARD_TYPES,
         WALL_COLLISION_VOICE_EVERY,
+        TRAP_EXPR_PROTECT_MS,
+        MUTED_NPC_EXPR_COOLDOWN_MS,
         VOICE_CHANNELS,
         EXPR_SLOT_KEYS,
         EXPR_SLOT_META,
@@ -13427,6 +14307,8 @@ body {
         TRACK_THEMES,
         TRACK_STYLES,
         TRACK_M1_SHOWCASE,
+        TUTORIAL_SEED,
+        TRACK_TUTORIAL,
         TRACKS,
         getTrackById,
         getTracksByTheme,
@@ -13464,6 +14346,8 @@ body {
         getSortedStandings,
         createFxState,
         triggerRacerTap1A,
+        shouldApplyVoiceExpr,
+        applyRacerVoiceExpression,
         handleWorldEventFx,
         handleWorldPointerDown,
         stepAudioTick,
@@ -13484,6 +14368,10 @@ body {
         syncSpeedToggleUI,
         syncHudUI,
         renderProgressRail,
+        getCharExprDataUrl,
+        resetHomeOshiExpr,
+        pickNextHomeOshiExpr,
+        onHomeOshiAvatarClick,
         renderHomeScreen,
         syncAudioSettingsUI,
         openSettingsModal,
@@ -13503,6 +14391,9 @@ body {
         advanceRaceCountdown,
         cancelRaceCountdown,
         startRandomRace,
+        startTutorialRace,
+        stepTutorialFlow,
+        resetTutorialState,
         startRace,
         pauseRace,
         resumeRace,
@@ -13536,7 +14427,14 @@ body {
         AssetStore.load().then(() => {
           syncActiveMatchSprites();
           syncHudUI();
+          const oshiModal = el("oshiModal");
+          if (oshiModal && !oshiModal.classList.contains("is-hidden")) {
+            renderOshiGrid();
+          }
         }).catch(() => {});
+        if (!appState.save.tutorialCompleted) {
+          openOshiModal({ onboarding: true, isReplay: false });
+        }
         if (typeof requestAnimationFrame === "function") {
           requestAnimationFrame(() => measureHomeOshiCenter());
           appState.rafId = requestAnimationFrame(tickFrame);

@@ -1141,7 +1141,73 @@
       // Back-compat alias pointing to the flagship sakura chaos track
       const TRACK_M1_SHOWCASE = TRACKS.find((t) => t.id === "sakura_chaos") || TRACKS[0];
 
+      // Frozen, self-contained tutorial track (NOT inside TRACKS, zero ZONE_MODULES dependency, Q14 zero text)
+      const TUTORIAL_SEED = 202701;
+      const TUTORIAL_THEME = TRACK_THEMES.sakura;
+      const TUTORIAL_PAL = TUTORIAL_THEME.palette;
+      const TRACK_TUTORIAL = {
+        id: "tutorial_sakura_v1",
+        isTutorial: true,
+        theme: TUTORIAL_THEME.id,
+        themeName: TUTORIAL_THEME.name,
+        style: "breeze",
+        styleName: "新手教学",
+        styleShort: "教学",
+        name: "樱庭教学道",
+        desc: "锁定独立的樱庭教学赛道，不受常规赛道改动影响",
+        isDark: !!TUTORIAL_THEME.isDark,
+        motif: TUTORIAL_THEME.motif,
+        railStyle: TUTORIAL_THEME.railStyle,
+        floorPattern: TUTORIAL_THEME.floorPattern,
+        terrainFill: TUTORIAL_THEME.terrainFill,
+        terrainStroke: TUTORIAL_THEME.terrainStroke,
+        palette: { ...TUTORIAL_PAL },
+        worldW: 720,
+        worldH: 4240,
+        spawnY: 112,
+        finishY: 3900,
+        bgStops: TUTORIAL_THEME.bgStops.slice(),
+        railColor: TUTORIAL_THEME.railColor,
+        railAccent: TUTORIAL_THEME.railAccent,
+        laneColor: TUTORIAL_THEME.laneColor,
+        zonePillBg: TUTORIAL_THEME.zonePillBg,
+        zonePillText: TUTORIAL_THEME.zonePillText,
+        finishText: TUTORIAL_THEME.finishText,
+        modules: [],
+        zones: [],
+        terrainPolys: [],
+        walls: [
+          { ax: 24, ay: 480, bx: 110, by: 620, thick: 16, color: TUTORIAL_PAL.wall },
+          { ax: 696, ay: 480, bx: 610, by: 620, thick: 16, color: TUTORIAL_PAL.wall },
+          { ax: 24, ay: 1600, bx: 175, by: 1820, thick: 16, color: TUTORIAL_PAL.wall },
+          { ax: 696, ay: 1600, bx: 545, by: 1820, thick: 16, color: TUTORIAL_PAL.wall },
+        ],
+        hazards: [
+          // Opening (y: 170~950): sparse pegs + central boost pad
+          { id: "tut_pegs_1", type: "pachinko", x: 360, y: 260, rows: 2, cols: 4, spacingX: 148, spacingY: 96, pegRadius: 11, color: TUTORIAL_PAL.peg },
+          { id: "tut_boost_open", type: "boost_pad", x: 360, y: 790, w: 180, h: 130, angleDeg: 90, force: 1150, maxSpeed: 760, color: TUTORIAL_PAL.boost },
+          // Mid showcase (y: 950~1830): twin mushrooms + slow 3-blade windmill
+          { id: "tut_mush_mid_l", type: "mushroom", x: 160, y: 1120, radius: 36, color: TUTORIAL_PAL.mushroom },
+          { id: "tut_mush_mid_r", type: "mushroom", x: 560, y: 1120, radius: 36, color: TUTORIAL_PAL.mushroomAlt },
+          { id: "tut_wind_mid", type: "windmill", x: 360, y: 1380, radius: 102, bladeCount: 3, speedDeg: 72, color: TUTORIAL_PAL.windmillA },
+          // Soap bubble lesson (y: 1830~2500): Oshi-only seeking bubble + breakout boost
+          { id: "tut_bubble_main", type: "soap_bubble", x: 360, y: 1980, radius: 56, maxHold: 2.0, respawnSec: 99, floatVy: -42, swayAmp: 24, swayFreq: 1.8, phase: 0, tutorialOshiOnly: true, tutorialSeekOshi: true },
+          { id: "tut_boost_breakout", type: "boost_pad", x: 360, y: 2320, w: 230, h: 130, angleDeg: 90, force: 1200, maxSpeed: 790, color: TUTORIAL_PAL.boost },
+          // Victory sprint (y: 2500~3900): staggered mushrooms + dual boost chutes
+          { id: "tut_mush_s1", type: "mushroom", x: 210, y: 2720, radius: 34, color: TUTORIAL_PAL.mushroom },
+          { id: "tut_mush_s2", type: "mushroom", x: 510, y: 2880, radius: 34, color: TUTORIAL_PAL.mushroomAlt },
+          { id: "tut_boost_s1_l", type: "boost_pad", x: 215, y: 3180, w: 155, h: 130, angleDeg: 90, force: 1200, maxSpeed: 790, color: TUTORIAL_PAL.boost },
+          { id: "tut_boost_s1_r", type: "boost_pad", x: 505, y: 3180, w: 155, h: 130, angleDeg: 90, force: 1200, maxSpeed: 790, color: TUTORIAL_PAL.boost },
+          { id: "tut_mush_s3", type: "mushroom", x: 360, y: 3440, radius: 32, color: TUTORIAL_PAL.mushroom },
+          { id: "tut_boost_fin_l", type: "boost_pad", x: 215, y: 3660, w: 160, h: 130, angleDeg: 88, force: 1240, maxSpeed: 810, color: TUTORIAL_PAL.boost },
+          { id: "tut_boost_fin_r", type: "boost_pad", x: 505, y: 3660, w: 160, h: 130, angleDeg: 92, force: 1240, maxSpeed: 810, color: TUTORIAL_PAL.boost },
+        ],
+        hazardTypes: ["pachinko", "boost_pad", "mushroom", "windmill", "soap_bubble"],
+        targetSec: "16~20s",
+      };
+
       function getTrackById(id) {
+        if (id === TRACK_TUTORIAL.id) return TRACK_TUTORIAL;
         return TRACKS.find((t) => t.id === id) || TRACK_M1_SHOWCASE;
       }
 

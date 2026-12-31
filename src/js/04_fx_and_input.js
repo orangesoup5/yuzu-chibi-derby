@@ -24,6 +24,8 @@
         "vortex",
       ]);
       const WALL_COLLISION_VOICE_EVERY = 3;
+      const TRAP_EXPR_PROTECT_MS = 2500;
+      const MUTED_NPC_EXPR_COOLDOWN_MS = 650;
 
       function createFxState(seed = 123456) {
         return {
@@ -40,6 +42,7 @@
           // Visual/audio edge tracker so continuous slime/boost frames trigger on ENTER, not 60x/s
           activeContactKeys: new Map(), // "racerId:type" -> expiry simTime
           wallCollisionCounts: new Map(), // racerId -> distinct wall-type obstacle collision count
+          mutedNpcExprCooldownUntil: new Map(), // racerId -> simulated voice+CD expiry ms when otherVoiceEnabled=false
         };
       }
 
@@ -174,6 +177,49 @@
         return true;
       }
 
+      function shouldApplyVoiceExpr(fxState, racer, voiceRes, nowMs) {
+        if (!racer) return false;
+        if (!voiceRes || !voiceRes.skipped) return true;
+        if (voiceRes.reason === "other_muted") {
+          const map = fxState && fxState.mutedNpcExprCooldownUntil;
+          if (!map) return true;
+          const rid = racer.id;
+          const until = map.get(rid) || 0;
+          if (nowMs < until) return false;
+          map.set(rid, nowMs + MUTED_NPC_EXPR_COOLDOWN_MS);
+          return true;
+        }
+        return false;
+      }
+
+      function applyRacerVoiceExpression(racer, voiceKind, nowMs) {
+        if (!racer) return false;
+        if (voiceKind === "wall") {
+          if (nowMs < (Number(racer.trapExprProtectUntilMs) || 0)) return false;
+          racer.exprKey = racer.exprKey === "goofy" ? "normal" : "goofy";
+          return true;
+        }
+        if (voiceKind === "trap") {
+          racer.trapVoiceCount = (Number(racer.trapVoiceCount) || 0) + 1;
+          racer.exprKey = (racer.trapVoiceCount % 2 === 1) ? "panic" : "speechless";
+          racer.trapExprProtectUntilMs = nowMs + TRAP_EXPR_PROTECT_MS;
+          return true;
+        }
+        return false;
+      }
+
+      function triggerTrapObstacleVoice(fxState, racer, hType, nowMs) {
+        if (!fxState) return null;
+        const cid = racer ? racer.charId : "murasame";
+        const isOshi = !!(racer && racer.isOshi);
+        fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
+        const voiceRes = AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+        if (shouldApplyVoiceExpr(fxState, racer, voiceRes, nowMs)) {
+          applyRacerVoiceExpression(racer, "trap", nowMs);
+        }
+        return voiceRes;
+      }
+
       function triggerWallObstacleVoiceIfDue(fxState, racer, obstacleType, edgeKey, gapMs, nowMs, hookField = "hazard") {
         if (!fxState || !shouldEmitContactEdge(fxState, edgeKey, nowMs, gapMs)) return false;
         const rid = racer ? racer.id : 0;
@@ -184,7 +230,10 @@
         const cid = racer ? racer.charId : "murasame";
         const isOshi = !!(racer && racer.isOshi);
         fxState.lastAudioHook = { charId: cid, type: "tick", [hookField]: obstacleType, hitCount: next };
-        AudioBus.playVoice(cid, "tick", fxState.fxRng, null, { isOshi });
+        const voiceRes = AudioBus.playVoice(cid, "tick", fxState.fxRng, null, { isOshi });
+        if (shouldApplyVoiceExpr(fxState, racer, voiceRes, nowMs)) {
+          applyRacerVoiceExpression(racer, "wall", nowMs);
+        }
         return true;
       }
 
@@ -234,21 +283,17 @@
             fxState.ripples.push({ x: payload.x, y: payload.y, r: 16, maxR: 62, life: 0, maxLife: 0.35, color: "#8b5cf6" });
             fxState.ripples.push({ x: payload.toX, y: payload.toY, r: 16, maxR: 62, life: 0, maxLife: 0.35, color: "#06b6d4" });
             AudioBus.playSe("portal");
-            fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-            AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+            triggerTrapObstacleVoice(fxState, r, hType, nowMs);
           } else if (hType === "soap_bubble") {
-            fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-            AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+            triggerTrapObstacleVoice(fxState, r, hType, nowMs);
           } else if (hType === "slime_pool" || hType === "boost_pad") {
             // Zone-entry edge guard prevents 60x/s identical frame spam while letting all racers overlap freely
             if (shouldEmitContactEdge(fxState, `${rid}:${hType}`, nowMs, 1400)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "cannon") {
             if (shouldEmitContactEdge(fxState, `${rid}:cannon`, nowMs, 800)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "cannon_fire") {
             fxState.ripples.push({ x: payload.x, y: payload.y, r: 16, maxR: 76, life: 0, maxLife: 0.36, color: payload.color || "#f59e0b" });
@@ -302,13 +347,11 @@
             triggerWallObstacleVoiceIfDue(fxState, r, hType, `${rid}:timed_gate`, 520, nowMs, "hazard");
           } else if (hType === "conveyor") {
             if (shouldEmitContactEdge(fxState, `${rid}:conveyor`, nowMs, 1500)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "vortex") {
             if (shouldEmitContactEdge(fxState, `${rid}:vortex`, nowMs, 1400)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           } else if (hType === "vortex_eject") {
             fxState.ripples.push({ x: payload.x, y: payload.y, r: 18, maxR: 68, life: 0, maxLife: 0.36, color: payload.color || "#38bdf8" });
@@ -319,8 +362,7 @@
           } else {
             // Fallback for unknown trap hazard types
             if (shouldEmitContactEdge(fxState, `${rid}:${hType}`, nowMs, 520)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+              triggerTrapObstacleVoice(fxState, r, hType, nowMs);
             }
           }
         } else if (type === "finish" && payload.rank === 1) {
@@ -394,11 +436,57 @@
       //    ONLY Oshi gets 4.0s-cooldown cheer boost physics during active race.
       function handleWorldPointerDown(world, fxState, wx, wy, opts = {}) {
         if (!world || !fxState) return null;
+        const tutorialPrompt = (opts && opts.tutorialPrompt) || null;
+
+        if (tutorialPrompt === "prompt_bubble") {
+          for (const h of world.hazards) {
+            if (h.type !== "soap_bubble" || h.state !== "carrying" || !h.tutorialOshiOnly) continue;
+            const d = Math.hypot(wx - h.curX, wy - h.curY);
+            const hitR = (Number(h.radius) || 56) * 1.75;
+            if (d <= hitR) {
+              const popped = popSoapBubble(world, h.id, "tap", (type, payload) => {
+                handleWorldEventFx(fxState, type, payload);
+              });
+              if (popped) {
+                return { kind: "bubble_pop", bubbleId: h.id, tutorialHandled: true };
+              }
+            }
+          }
+          return { kind: "tutorial_miss" };
+        }
+
+        if (tutorialPrompt === "prompt_cheer") {
+          const oshi = world.racers.find((r) => r.isOshi && !r.finished && r.carriedByBubbleId === null && r.capturedByCannonId === null);
+          if (oshi && Math.hypot(wx - oshi.x, wy - oshi.y) <= oshi.r * 2.25) {
+            const res = triggerRacerTap1A(oshi, fxState);
+            res.isOshi = true;
+            res.cheerBoosted = false;
+            res.tutorialHandled = true;
+            const isRacing = opts && opts.isRacing !== undefined ? !!opts.isRacing : (world.simTime > 0);
+            if (isRacing && typeof applyOshiCheerBoost === "function") {
+              const cheerRes = applyOshiCheerBoost(
+                world,
+                oshi,
+                opts && opts.cheerConfig !== undefined ? opts.cheerConfig : 1,
+                (type, payload) => handleWorldEventFx(fxState, type, payload)
+              );
+              res.cheerBoosted = !!cheerRes.boosted;
+              res.cheerCooldownLeft = cheerRes.cooldownLeft;
+              res.cheerEffects = cheerRes.effects;
+              if (cheerRes.boosted) {
+                spawnOshiCheerFx(fxState, oshi, cheerRes);
+              }
+            }
+            return res;
+          }
+          return { kind: "tutorial_miss" };
+        }
 
         let bestBubble = null;
         let bestBubbleScore = Infinity;
         for (const h of world.hazards) {
           if (h.type !== "soap_bubble" || h.state === "popped") continue;
+          if (h.tutorialOshiOnly && h.state !== "carrying") continue;
           const d = Math.hypot(wx - h.curX, wy - h.curY);
           const hitR = (Number(h.radius) || 52) * 1.35;
           if (d <= hitR) {

@@ -2,7 +2,8 @@
       // 01_roster_and_rng.js — Deterministic PRNG, 17+ Heroine Roster & 1+6 Matchmaking
       // ============================================================
 
-      const STORAGE_KEY = "yuzu_chibi_derby_v1";
+      const STORAGE_KEY = "yuzu_chibi_derby_v2";
+      const LEGACY_STORAGE_KEYS = ["yuzu_chibi_derby_v1"];
 
       function createRng(seed) {
         let a = (Number(seed) >>> 0) || 1;
@@ -264,9 +265,10 @@
       function loadSaveState() {
         const keys = getPeriodKeys();
         const defaults = {
-          version: 1,
+          version: 2,
           oshiId: "murasame",
           trackId: "sakura_chaos",
+          tutorialCompleted: false,
           completedMatches: 0,
           speedMul: 1,
           camMode: "oshi", // locked to Oshi camera
@@ -295,9 +297,20 @@
         };
         try {
           const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : memStorage[STORAGE_KEY];
-          if (!raw) return defaults;
+          if (!raw) {
+            for (const legacyKey of LEGACY_STORAGE_KEYS) {
+              try {
+                if (typeof localStorage !== "undefined") {
+                  localStorage.removeItem(legacyKey);
+                } else {
+                  delete memStorage[legacyKey];
+                }
+              } catch (_) {}
+            }
+            return defaults;
+          }
           const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object") return defaults;
+          if (!parsed || typeof parsed !== "object" || Number(parsed.version) < 2) return defaults;
           const mergedPeriod = {
             daily: (parsed.periodWins && parsed.periodWins.daily && parsed.periodWins.daily.key === keys.daily)
               ? parsed.periodWins.daily : { key: keys.daily, wins: 0 },
@@ -306,9 +319,12 @@
             monthly: (parsed.periodWins && parsed.periodWins.monthly && parsed.periodWins.monthly.key === keys.monthly)
               ? parsed.periodWins.monthly : { key: keys.monthly, wins: 0 },
           };
+          const tutorialCompleted = !!parsed.tutorialCompleted;
           return {
             ...defaults,
             ...parsed,
+            version: 2,
+            tutorialCompleted,
             camMode: "oshi",
             coins: Math.max(0, Math.floor(Number(parsed.coins) || 0)),
             totalCoinsEarned: Math.max(0, Math.floor(Number(parsed.totalCoinsEarned) || 0)),

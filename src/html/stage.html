@@ -66,6 +66,12 @@
       <div class="finish-skip-hint is-hidden" id="finishSkipHint" aria-live="polite" aria-hidden="true">
         点击空白处跳过等待
       </div>
+
+      <!-- 新手教程极慢动作提示条（不拦截点击） -->
+      <div class="tutorial-prompt-banner is-hidden" id="tutorialPromptBanner" aria-live="polite" aria-hidden="true">
+        <div class="tutorial-prompt-title" id="tutorialPromptTitle">💖 点击你的主推，发动应援冲刺！</div>
+        <div class="tutorial-prompt-sub" id="tutorialPromptSub">极慢动作引导中</div>
+      </div>
     </main>
 
     <!-- 赛中暂停弹窗（Q6） -->
@@ -126,6 +132,13 @@
             </div>
             <p class="info-note" style="margin-top:8px;margin-bottom:0;">其他角色默认音量 38%；主推发声时自动压低至不超过 20%，所有设置即时生效并自动保存。</p>
           </div>
+          <div class="ws-card" style="margin-top:10px;margin-bottom:0;">
+            <div class="ws-card-title">🎓 新手引导</div>
+            <div class="ws-btn-row" style="margin-top:0;">
+              <button type="button" class="ws-action-btn" id="btnReplayTutorial">🎓 重温新手教程</button>
+            </div>
+            <p class="info-note" style="margin-top:6px;margin-bottom:0;">演示模式体验应援加速与肥皂泡脱困，不计入金币与夺冠战绩。</p>
+          </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-primary" id="btnCloseSettingsFooter">完成</button>
@@ -137,11 +150,12 @@
     <div class="modal-backdrop is-hidden" id="oshiModal" role="dialog" aria-modal="true" aria-label="更换主推">
       <div class="modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">💖 更换主推</h3>
+          <h3 class="modal-title" id="oshiModalTitle">💖 更换主推</h3>
           <button type="button" class="modal-close-btn" id="btnCloseOshiModal">×</button>
         </div>
         <div class="modal-body">
-          <div class="collection-summary">
+          <div class="oshi-tutorial-intro is-hidden" id="oshiTutorialIntro">✨ 欢迎！选好心仪的她，立即开启首场体验赛！</div>
+          <div class="collection-summary" id="oshiCollectSummary">
             <span id="oshiCollectText">👑 全收集进度：0/255（0%）</span>
             <span id="oshiSlotCountText">已注册 17 槽</span>
           </div>
