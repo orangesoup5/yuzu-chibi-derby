@@ -1,17 +1,17 @@
 {
   "schema": "yuzu-derby-pack-v1",
-  "updatedAt": "2026-12-30T02:24:28.122688Z",
+  "updatedAt": "2026-12-31T03:26:55.486851Z",
   "bgm": null,
   "customCharacters": [],
   "chars": {
     "yoshino": {
       "chibi": {
-        "fileName": "01_共通小人_原图透明.png",
-        "mime": "image/png",
-        "width": 386,
-        "height": 392,
-        "sizeBytes": 134978,
-        "url": "assets/sprites/yoshino/01_共通小人_原图透明.png"
+        "fileName": "1798601339330.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 102954,
+        "url": "assets/sprites_webp384/1798601339330.webp"
       },
       "slimeDiff": null,
       "portrait": null,
@@ -470,16 +470,48 @@
             "url": "assets/voices/yoshino/touch/06_yos107_125_好きです大好きです愛していま.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798601339330.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 102954,
+        "url": "assets/sprites_webp384/1798601339330.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798601367892.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 103152,
+        "url": "assets/sprites_webp384/1798601367892.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798601354228.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 100682,
+        "url": "assets/sprites_webp384/1798601354228.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798601383150.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 102368,
+        "url": "assets/sprites_webp384/1798601383150.webp"
       }
     },
     "mako": {
       "chibi": {
-        "fileName": "01_共通小人_原图透明.png",
-        "mime": "image/png",
-        "width": 316,
-        "height": 475,
-        "sizeBytes": 103409,
-        "url": "assets/sprites/mako/01_共通小人_原图透明.png"
+        "fileName": "1798598959576.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 77778,
+        "url": "assets/sprites_webp384/1798598959576.webp"
       },
       "slimeDiff": null,
       "portrait": null,
@@ -874,16 +906,48 @@
             "url": "assets/voices/mako/touch/06_mak003_053_芳乃様が可愛いらしくて優しい.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798598959576.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 77778,
+        "url": "assets/sprites_webp384/1798598959576.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798599275360.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 73396,
+        "url": "assets/sprites_webp384/1798599275360.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798598947650.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 74710,
+        "url": "assets/sprites_webp384/1798598947650.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798598918330.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 73388,
+        "url": "assets/sprites_webp384/1798598918330.webp"
       }
     },
     "murasame": {
       "chibi": {
-        "fileName": "01_共通小人_原图透明.png",
-        "mime": "image/png",
-        "width": 360,
-        "height": 342,
-        "sizeBytes": 101284,
-        "url": "assets/sprites/murasame/01_共通小人_原图透明.png"
+        "fileName": "1798555056370.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82446,
+        "url": "assets/sprites_webp384/1798555056370.webp"
       },
       "slimeDiff": null,
       "portrait": null,
@@ -1302,16 +1366,48 @@
             "url": "assets/voices/murasame/touch/06_mur312_039_むっ芦花には甘えたのであろう.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798555056370.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82446,
+        "url": "assets/sprites_webp384/1798555056370.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798555561298.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 83904,
+        "url": "assets/sprites_webp384/1798555561298.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798555591925.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 81256,
+        "url": "assets/sprites_webp384/1798555591925.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798555577104.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 83776,
+        "url": "assets/sprites_webp384/1798555577104.webp"
       }
     },
     "lena": {
       "chibi": {
-        "fileName": "01_共通小人_原图透明.png",
-        "mime": "image/png",
-        "width": 349,
-        "height": 368,
-        "sizeBytes": 100896,
-        "url": "assets/sprites/lena/01_共通小人_原图透明.png"
+        "fileName": "1798597655908.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 80442,
+        "url": "assets/sprites_webp384/1798597655908.webp"
       },
       "slimeDiff": null,
       "portrait": null,
@@ -1706,16 +1802,48 @@
             "url": "assets/voices/lena/touch/06_len421_108_マサオミ大好き.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798597655908.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 80442,
+        "url": "assets/sprites_webp384/1798597655908.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798597826478.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79332,
+        "url": "assets/sprites_webp384/1798597826478.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798597860376.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78710,
+        "url": "assets/sprites_webp384/1798597860376.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798597881860.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78910,
+        "url": "assets/sprites_webp384/1798597881860.webp"
       }
     },
     "koharu": {
       "chibi": {
-        "fileName": "01_共通小人_拆单透明.png",
-        "mime": "image/png",
-        "width": 383,
-        "height": 305,
-        "sizeBytes": 107885,
-        "url": "assets/sprites/koharu/01_共通小人_拆单透明.png"
+        "fileName": "1798601913030.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79432,
+        "url": "assets/sprites_webp384/1798601913030.webp"
       },
       "slimeDiff": null,
       "portrait": null,
@@ -2078,16 +2206,48 @@
             "url": "assets/voices/koharu/touch/06_koh508_032_おお兄ちゃんも大きい方が好き.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798601913030.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79432,
+        "url": "assets/sprites_webp384/1798601913030.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798601926013.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79498,
+        "url": "assets/sprites_webp384/1798601926013.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798602136555.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78496,
+        "url": "assets/sprites_webp384/1798602136555.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798601940394.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 76884,
+        "url": "assets/sprites_webp384/1798601940394.webp"
       }
     },
     "roka": {
       "chibi": {
-        "fileName": "01_共通小人_拆单透明.png",
-        "mime": "image/png",
-        "width": 383,
-        "height": 305,
-        "sizeBytes": 108152,
-        "url": "assets/sprites/roka/01_共通小人_拆单透明.png"
+        "fileName": "1798603359433.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79160,
+        "url": "assets/sprites_webp384/1798603359433.webp"
       },
       "slimeDiff": null,
       "portrait": null,
@@ -2466,10 +2626,49 @@
             "url": "assets/voices/roka/touch/06_rok205_044_コホンとにかくデトっていうの.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798603359433.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79160,
+        "url": "assets/sprites_webp384/1798603359433.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798603518286.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79562,
+        "url": "assets/sprites_webp384/1798603518286.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798603331059.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79568,
+        "url": "assets/sprites_webp384/1798603331059.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798603343140.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 76540,
+        "url": "assets/sprites_webp384/1798603343140.webp"
       }
     },
     "nene": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798626068673.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78636,
+        "url": "assets/sprites_webp384/1798626068673.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -2773,10 +2972,49 @@
             "url": "assets/voices/nene/touch/06_nen401_011_お言葉に甘えてもいいですか.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798626068673.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78636,
+        "url": "assets/sprites_webp384/1798626068673.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798626421448.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79478,
+        "url": "assets/sprites_webp384/1798626421448.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798626199197.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 76464,
+        "url": "assets/sprites_webp384/1798626199197.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798626436670.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 77718,
+        "url": "assets/sprites_webp384/1798626436670.webp"
       }
     },
     "meguru": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798617813914.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82732,
+        "url": "assets/sprites_webp384/1798617813914.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -3080,10 +3318,49 @@
             "url": "assets/voices/meguru/touch/06_meg218_039_もちろんです末永く一緒にって.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798617813914.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82732,
+        "url": "assets/sprites_webp384/1798617813914.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798617537043.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82524,
+        "url": "assets/sprites_webp384/1798617537043.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798617868249.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79976,
+        "url": "assets/sprites_webp384/1798617868249.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798617828003.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 81922,
+        "url": "assets/sprites_webp384/1798617828003.webp"
       }
     },
     "tsumugi": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798615229124.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79384,
+        "url": "assets/sprites_webp384/1798615229124.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -3387,10 +3664,49 @@
             "url": "assets/voices/tsumugi/touch/06_tsu312_024_だから君はいつでも一緒にいて.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798615229124.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79384,
+        "url": "assets/sprites_webp384/1798615229124.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798615198199.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 83222,
+        "url": "assets/sprites_webp384/1798615198199.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798615211947.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79578,
+        "url": "assets/sprites_webp384/1798615211947.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798615183841.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82622,
+        "url": "assets/sprites_webp384/1798615183841.webp"
       }
     },
     "touko": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798614470883.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78478,
+        "url": "assets/sprites_webp384/1798614470883.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -3694,10 +4010,49 @@
             "url": "assets/voices/touko/touch/06_tou106_011_好きな人と一緒にいられるのは.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798614470883.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78478,
+        "url": "assets/sprites_webp384/1798614470883.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798614454794.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 75052,
+        "url": "assets/sprites_webp384/1798614454794.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798614484463.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78792,
+        "url": "assets/sprites_webp384/1798614484463.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798614335781.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 77124,
+        "url": "assets/sprites_webp384/1798614335781.webp"
       }
     },
     "wakana": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798616721839.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 81094,
+        "url": "assets/sprites_webp384/1798616721839.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -4001,10 +4356,49 @@
             "url": "assets/voices/wakana/touch/06_wak005_024_綾地さんのこと本気で好きなの.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798616721839.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 81094,
+        "url": "assets/sprites_webp384/1798616721839.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798616569672.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79922,
+        "url": "assets/sprites_webp384/1798616569672.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798616782342.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 81794,
+        "url": "assets/sprites_webp384/1798616782342.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798616707920.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 81166,
+        "url": "assets/sprites_webp384/1798616707920.webp"
       }
     },
     "amane": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798618342414.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79284,
+        "url": "assets/sprites_webp384/1798618342414.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -4308,10 +4702,49 @@
             "url": "assets/voices/amane/touch/06_ama_001_0013_なんだその反応可愛い妹が猫な.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798618342414.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79284,
+        "url": "assets/sprites_webp384/1798618342414.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798566211097.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 80620,
+        "url": "assets/sprites_webp384/1798566211097.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798566247639.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 80654,
+        "url": "assets/sprites_webp384/1798566247639.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798565161201.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78214,
+        "url": "assets/sprites_webp384/1798565161201.webp"
       }
     },
     "noa": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798644862593.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 97072,
+        "url": "assets/sprites_webp384/1798644862593.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -4615,10 +5048,49 @@
             "url": "assets/voices/noa/touch/06_noa_012_0018_くっんっぁっくくすぐったいん.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798644862593.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 97072,
+        "url": "assets/sprites_webp384/1798644862593.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798644676022.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 100044,
+        "url": "assets/sprites_webp384/1798644676022.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798644728476.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 98548,
+        "url": "assets/sprites_webp384/1798644728476.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798644812121.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 96260,
+        "url": "assets/sprites_webp384/1798644812121.webp"
       }
     },
     "kurumi": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798645217153.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 92182,
+        "url": "assets/sprites_webp384/1798645217153.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -4922,10 +5394,49 @@
             "url": "assets/voices/kurumi/touch/06_kur_303_0137_みんなでがんばろお.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798645217153.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 92182,
+        "url": "assets/sprites_webp384/1798645217153.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798646512738.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 94274,
+        "url": "assets/sprites_webp384/1798646512738.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798646074837.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 91116,
+        "url": "assets/sprites_webp384/1798646074837.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798646532524.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 90118,
+        "url": "assets/sprites_webp384/1798646532524.webp"
       }
     },
     "kaguya": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798643980780.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 80858,
+        "url": "assets/sprites_webp384/1798643980780.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -5229,10 +5740,49 @@
             "url": "assets/voices/kaguya/touch/06_kag_407_0053_ななんでもないわちょっとくす.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798643980780.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 80858,
+        "url": "assets/sprites_webp384/1798643980780.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798644120491.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78688,
+        "url": "assets/sprites_webp384/1798644120491.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798644087727.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 77800,
+        "url": "assets/sprites_webp384/1798644087727.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798644146793.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 80354,
+        "url": "assets/sprites_webp384/1798644146793.webp"
       }
     },
     "orie": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798642424312.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78230,
+        "url": "assets/sprites_webp384/1798642424312.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -5536,10 +6086,49 @@
             "url": "assets/voices/orie/touch/06_ori_316_0005_お二人ともお好きな場所にどう.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798642424312.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78230,
+        "url": "assets/sprites_webp384/1798642424312.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798642500570.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 75848,
+        "url": "assets/sprites_webp384/1798642500570.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798642467265.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 77790,
+        "url": "assets/sprites_webp384/1798642467265.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798642753576.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78466,
+        "url": "assets/sprites_webp384/1798642753576.webp"
       }
     },
     "fumika": {
-      "chibi": null,
+      "chibi": {
+        "fileName": "1798633013046.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82052,
+        "url": "assets/sprites_webp384/1798633013046.webp"
+      },
       "slimeDiff": null,
       "portrait": null,
       "bondTitles": null,
@@ -5843,6 +6432,38 @@
             "url": "assets/voices/fumika/touch/06_fum_005_0022_そんな風に言われると照れるよ.wav"
           }
         ]
+      },
+      "exprNormal": {
+        "fileName": "1798633013046.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82052,
+        "url": "assets/sprites_webp384/1798633013046.webp"
+      },
+      "exprPanic": {
+        "fileName": "1798632906316.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 82664,
+        "url": "assets/sprites_webp384/1798632906316.webp"
+      },
+      "exprGoofy": {
+        "fileName": "1798632886166.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 78166,
+        "url": "assets/sprites_webp384/1798632886166.webp"
+      },
+      "exprSpeechless": {
+        "fileName": "1798632989964.webp",
+        "mime": "image/webp",
+        "width": 384,
+        "height": 384,
+        "sizeBytes": 79016,
+        "url": "assets/sprites_webp384/1798632989964.webp"
       }
     }
   }
