@@ -1,101 +1,148 @@
   <div class="app-shell">
-    <!-- 顶部胶囊切换栏（禁用底部 TabBar，对齐兴趣卡落地页规范） -->
-    <nav class="top-capsule-bar" aria-label="功能切换">
-      <button type="button" class="capsule-btn active" id="tabBtnRace">🏁 赛马</button>
-      <button type="button" class="capsule-btn" id="tabBtnCollect">💝 收集 0/17</button>
-      <button type="button" class="capsule-btn" id="tabBtnRank">🏆 榜单</button>
-      <button type="button" class="capsule-btn" id="tabBtnWorkshop">🎨 配装</button>
-    </nav>
-
-    <!-- 顶部状态与赛前/赛中控制栏 -->
-    <header class="hud-bar">
-      <div class="hud-row">
-        <div class="badge-group">
-          <span class="hud-badge" id="badgeMatchNo">第 1 局</span>
-          <span class="hud-badge seed" id="badgeSeed">🎲 #000000</span>
-          <button type="button" class="hud-badge track track-btn" id="badgeTrackName" title="点击切换18条赛道">🗺 穗织十景大乱斗 · 整蛊</button>
+    <!-- 主界面（Q4/Q5：突出主推形象 + 更换主推 + 比赛直开 + 保留配装） -->
+    <section class="home-screen" id="homeScreen" aria-label="主界面">
+      <div class="home-top-bar">
+        <div class="home-brand">✨ 柚子社 Q 版比赛</div>
+        <div class="home-top-actions">
+          <button type="button" class="home-pill-btn coin-btn" id="btnHomeCoins" title="喜欢就点个赞吧">🪙 0</button>
+          <button type="button" class="home-pill-btn" id="btnHomeSettings" aria-label="打开设置">⚙️ 设置</button>
         </div>
-        <button type="button" class="hud-action-btn audio-btn" id="btnAudioMute" title="切换静音">🔊</button>
-        <button type="button" class="hud-action-btn speed-btn is-hidden" id="btnSpeedToggle" hidden>⏩ 1x</button>
       </div>
-      <div class="hud-row">
-        <button type="button" class="hud-action-btn oshi-btn" id="btnPickOshiHud">💖 我推：丛雨 · 初见吾主</button>
-        <button type="button" class="hud-action-btn coin-btn" id="btnCoinsHud" title="点击升级我推应援能力">🪙 0</button>
-        <button type="button" class="hud-action-btn cam-btn" id="btnCamMode">🎥 导播：智能</button>
-      </div>
-    </header>
 
-    <!-- 主舞台 -->
-    <main class="stage-wrap" id="stageWrap">
+      <div class="home-hero-stage">
+        <div class="home-oshi-card" id="homeOshiCard">
+          <div class="home-oshi-tag">当前主推</div>
+          <button type="button" class="home-oshi-avatar-btn" id="btnHomeOshiAvatar" title="点击打招呼并试听主推音效">
+            <div class="home-oshi-visual" id="homeOshiVisual"></div>
+          </button>
+          <div class="home-oshi-name" id="homeOshiName">丛雨</div>
+          <div class="home-oshi-work" id="homeOshiWork">千恋＊万花</div>
+          <button type="button" class="home-change-oshi-btn" id="btnHomeChangeOshi">💖 更换主推</button>
+        </div>
+      </div>
+
+      <div class="home-action-dock">
+        <div class="home-nav-grid">
+          <button type="button" class="home-nav-btn" id="btnHomeCollect">💝 收集 0/255</button>
+          <button type="button" class="home-nav-btn" id="btnHomeRank">🏆 榜单</button>
+          <button type="button" class="home-nav-btn" id="btnHomeUpgrade">⚡ 应援升级</button>
+          <button type="button" class="home-nav-btn" id="btnHomeWorkshop">🎨 配装</button>
+        </div>
+        <button type="button" class="btn-primary home-start-btn" id="btnHomeStartRace">🏁 比赛</button>
+      </div>
+    </section>
+
+    <!-- 赛中主舞台（进入比赛后显示；去掉顶栏与底部计时条，左上暂停键，左侧倍速键） -->
+    <main class="stage-wrap is-hidden" id="stageWrap">
       <canvas id="derbyCanvas" width="720" height="1280"></canvas>
 
-      <div class="stage-tip-pill" id="stageTipPill">点我推应援加速(4s冷却) · 点对手萌跳 · 点泡泡戳破</div>
-      <div class="director-badge is-hidden" id="directorBadge">🎬 智能导播</div>
+      <button type="button" class="stage-pause-btn is-hidden" id="btnRacePause" aria-label="暂停比赛" title="暂停比赛">⏸</button>
+      <button type="button" class="stage-speed-btn is-hidden" id="btnSpeedToggle" hidden>⏩ 1x</button>
 
-      <aside class="live-rank-strip" id="liveRankStrip" aria-label="实时名次">
-        <div class="rank-strip-title">实时名次 · 7人</div>
-        <div class="rank-strip-body">
-          <div class="mini-track-rail" aria-hidden="true">
-            <span class="rail-flag rail-flag-top">起</span>
-            <div class="mini-track-dots" id="miniTrackDots"></div>
-            <span class="rail-flag rail-flag-bot">终</span>
+      <!-- 赛前 3-2-1-GO 倒计时浮层 -->
+      <div class="race-countdown-overlay is-hidden" id="raceCountdownOverlay" aria-live="polite" aria-hidden="true">
+        <div class="race-countdown-ring" id="raceCountdownRing"></div>
+        <div class="race-countdown-text" id="raceCountdownText">3</div>
+      </div>
+
+      <!-- 左侧拉长纵向起终进度条（角色贴图节点 + 右侧箭头指主推） -->
+      <aside class="race-progress-rail is-hidden" id="raceProgressRail" aria-label="赛道进度">
+        <span class="progress-rail-cap progress-rail-cap-start" aria-hidden="true">起</span>
+        <div class="progress-rail-track" id="raceProgressTrack">
+          <div class="progress-rail-spine" aria-hidden="true"></div>
+          <div class="progress-rail-stage">
+            <div class="progress-rail-nodes" id="raceProgressNodes"></div>
+            <div class="progress-oshi-arrow is-hidden" id="progressOshiArrow" aria-hidden="true">
+              <svg viewBox="0 0 14 14" width="14" height="14" focusable="false">
+                <path d="M1.2 7 L12.4 1.6 L10.1 7 L12.4 12.4 Z" fill="#f59e0b" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
+              </svg>
+            </div>
           </div>
-          <div class="rank-pool" id="liveRankList"></div>
         </div>
+        <span class="progress-rail-cap progress-rail-cap-finish" aria-hidden="true">终</span>
       </aside>
 
-      <div class="progress-pill is-hidden" id="progressPill">0.0s · 0/7 完赛</div>
-
-      <!-- 赛前操作条 -->
-      <div class="pre-match-bar" id="preMatchBar">
-        <div class="pre-match-subrow">
-          <button type="button" class="btn-secondary" id="btnPreOshi">🎯 换我推</button>
-          <button type="button" class="btn-secondary" id="btnPickTrack">🗺 赛道18</button>
-          <button type="button" class="btn-secondary" id="btnRandomTrack">🔀 随机图</button>
-          <button type="button" class="btn-secondary" id="btnRerollSeed">🎲 换人</button>
-        </div>
-        <button type="button" class="btn-primary" id="btnStartRace">🚀 发枪开赛（我推 + 随机6人）</button>
+      <!-- 主推冲线后点空白跳过等待提示（主推已冲线且未全员冲线时显示，不拦截点击） -->
+      <div class="finish-skip-hint is-hidden" id="finishSkipHint" aria-live="polite" aria-hidden="true">
+        点击空白处跳过等待
       </div>
     </main>
 
-    <!-- 18 赛道选择弹窗 -->
-    <div class="modal-backdrop is-hidden" id="trackModal" role="dialog" aria-modal="true" aria-label="选择赛道">
-      <div class="modal-card">
+    <!-- 赛中暂停弹窗（Q6） -->
+    <div class="modal-backdrop is-hidden" id="pauseModal" role="dialog" aria-modal="true" aria-label="比赛已暂停">
+      <div class="modal-card pause-card">
         <div class="modal-header">
-          <h3 class="modal-title">🗺 十八条主题长赛道</h3>
-          <button type="button" class="modal-close-btn" id="btnCloseTrackModal">×</button>
+          <h3 class="modal-title">⏸ 比赛已暂停</h3>
+          <button type="button" class="modal-close-btn" id="btnClosePauseModal">×</button>
         </div>
         <div class="modal-body">
-          <div class="collection-summary">
-            <span id="trackSummaryText">共 18 条长赛道（6大主题 × 3流派）</span>
+          <div class="pause-actions">
+            <button type="button" class="btn-primary pause-btn" id="btnPauseResume">▶ 继续</button>
+            <button type="button" class="btn-secondary pause-btn" id="btnPauseRestart">🔄 重新开始</button>
+            <button type="button" class="btn-secondary pause-btn" id="btnPauseHome">🏠 返回主页</button>
+            <button type="button" class="btn-secondary pause-btn" id="btnPauseSettings">⚙️ 声音设置</button>
           </div>
-          <div class="filter-row" id="trackFilterRow">
-            <button type="button" class="filter-chip active" data-theme="all">全部</button>
-            <button type="button" class="filter-chip" data-theme="sakura">穗织樱庭</button>
-            <button type="button" class="filter-chip" data-theme="shrine">神域枫溪</button>
-            <button type="button" class="filter-chip" data-theme="witch">星夜魔宴</button>
-            <button type="button" class="filter-chip" data-theme="cafe">焦糖甜点屋</button>
-            <button type="button" class="filter-chip" data-theme="sky">云端天使殿</button>
-            <button type="button" class="filter-chip" data-theme="neon">仲夏祭花火</button>
-          </div>
-          <div class="track-grid" id="trackGrid"></div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn-primary" id="btnTrackModalRandom">🔀 随机抽一条开跑</button>
         </div>
       </div>
     </div>
 
-    <!-- 赛前自由重选我推弹窗 -->
-    <div class="modal-backdrop is-hidden" id="oshiModal" role="dialog" aria-modal="true" aria-label="选择本局我推">
+    <!-- 独立设置弹窗（Q11：主音量/BGM/语音/保留其他角色音频开关/其他角色音量滑块） -->
+    <div class="modal-backdrop is-hidden modal-layer-top" id="settingsModal" role="dialog" aria-modal="true" aria-label="设置">
       <div class="modal-card">
         <div class="modal-header">
-          <h3 class="modal-title">💖 赛前自由重选我推</h3>
+          <h3 class="modal-title">⚙️ 设置</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseSettingsModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="ws-card">
+            <div class="ws-card-title">🎛 音频设置（即时保存）</div>
+            <div class="toggle-row">
+              <label for="chkAudioMuted">全局静音</label>
+              <input type="checkbox" id="chkAudioMuted" />
+            </div>
+            <div class="slider-row">
+              <label for="slMasterVol">主音量</label>
+              <input type="range" id="slMasterVol" min="0" max="100" value="90" />
+              <span id="valMasterVol">90%</span>
+            </div>
+            <div class="slider-row">
+              <label for="slBgmVol">BGM 音量</label>
+              <input type="range" id="slBgmVol" min="0" max="100" value="42" />
+              <span id="valBgmVol">42%</span>
+            </div>
+            <div class="slider-row">
+              <label for="slVoiceVol">语音音量</label>
+              <input type="range" id="slVoiceVol" min="0" max="100" value="92" />
+              <span id="valVoiceVol">92%</span>
+            </div>
+            <div class="toggle-row">
+              <label for="chkOtherVoiceEnabled">保留其他角色音频</label>
+              <input type="checkbox" id="chkOtherVoiceEnabled" checked />
+            </div>
+            <div class="slider-row">
+              <label for="slOtherVoiceVol">其他角色音量</label>
+              <input type="range" id="slOtherVoiceVol" min="0" max="100" value="38" />
+              <span id="valOtherVoiceVol">38%</span>
+            </div>
+            <p class="info-note" style="margin-top:8px;margin-bottom:0;">其他角色默认音量 38%；主推发声时自动压低至不超过 20%，所有设置即时生效并自动保存。</p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" id="btnCloseSettingsFooter">完成</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 更换主推弹窗 -->
+    <div class="modal-backdrop is-hidden" id="oshiModal" role="dialog" aria-modal="true" aria-label="更换主推">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title">💖 更换主推</h3>
           <button type="button" class="modal-close-btn" id="btnCloseOshiModal">×</button>
         </div>
         <div class="modal-body">
           <div class="collection-summary">
-            <span id="oshiCollectText">👑 全收集进度：0 / 17</span>
+            <span id="oshiCollectText">👑 全收集进度：0/255（0%）</span>
             <span id="oshiSlotCountText">已注册 17 槽</span>
           </div>
           <div class="filter-row" id="oshiFilterRow">
@@ -107,7 +154,7 @@
           <div class="oshi-grid" id="oshiGrid"></div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-primary" id="btnConfirmOshi">确认出战我推</button>
+          <button type="button" class="btn-primary" id="btnConfirmOshi">确认设为当前主推</button>
         </div>
       </div>
     </div>
@@ -125,13 +172,10 @@
             <div class="result-banner-sub" id="resultBannerSub">全员无伤快乐完赛</div>
           </div>
           <div class="coin-reward-banner is-hidden" id="resultCoinBanner"></div>
-          <div class="bond-promo-banner is-hidden" id="bondPromoBanner"></div>
           <div class="result-list" id="resultList"></div>
         </div>
         <div class="modal-footer result-footer">
-          <button type="button" class="btn-secondary" id="btnResultUpgrade">⚡ 升级</button>
-          <button type="button" class="btn-secondary" id="btnResultChangeOshi">🔄 我推</button>
-          <button type="button" class="btn-secondary" id="btnResultRandomTrack">🔀 赛道</button>
+          <button type="button" class="btn-secondary" id="btnResultHome">🏠 返回主页</button>
           <button type="button" class="btn-primary" id="btnResultNextRace">🏁 再来一局</button>
         </div>
       </div>
@@ -156,24 +200,44 @@
           <div class="info-note" style="margin-top:8px;">应援冷却固定 <strong>4.0s</strong>，增益仅对我推生效；进度与金币自动保存在本地。</div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-primary" id="btnCloseUpgradeFooter">返回赛马场</button>
+          <button type="button" class="btn-primary" id="btnCloseUpgradeFooter">返回主页</button>
         </div>
       </div>
     </div>
 
-    <!-- M3: 全角色全收集 & 3③正常立绘摸摸私房语音盒 & 3⑤羁绊头衔 -->
+    <!-- 顶部金币入口新界面（与应援升级分离） -->
+    <div class="modal-backdrop is-hidden" id="coinLikeModal" role="dialog" aria-modal="true" aria-label="喜欢就点个赞吧">
+      <div class="modal-card coin-like-card">
+        <div class="modal-header">
+          <h3 class="modal-title">🪙 应援小站</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseCoinLikeModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="coin-like-hero">
+            <div class="coin-like-icon" aria-hidden="true">👍</div>
+            <div class="coin-like-message">喜欢就点个赞吧</div>
+            <div class="coin-like-balance" id="coinLikeBalance">当前金币：🪙 0</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" id="btnCloseCoinLikeFooter">返回主页</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 全角色全收集图鉴（点击卡片设为当前主推并试听语音） -->
     <div class="modal-backdrop is-hidden" id="collectModal" role="dialog" aria-modal="true" aria-label="全角色全收集">
       <div class="modal-card modal-tall">
         <div class="modal-header">
-          <h3 class="modal-title" id="collectModalTitle">💝 全收集图鉴 · 私房语音盒</h3>
+          <h3 class="modal-title" id="collectModalTitle">💝 全收集图鉴</h3>
           <button type="button" class="modal-close-btn" id="btnCloseCollectModal">×</button>
         </div>
         <div class="modal-body" id="collectModalBody">
           <div id="collectGridView">
             <div class="collection-summary-col">
               <div class="summary-top-line">
-                <span id="collectSummaryMain">全收集进度：0 / 17</span>
-                <span id="collectSummarySub">累计摸摸 0 次</span>
+                <span id="collectSummaryMain">全收集进度：0 / 255（0%）</span>
+                <span id="collectSummarySub">各角色夺冠 15 次满 · 已满 0/17 · 点卡换主推试听</span>
               </div>
               <div class="progress-bar-track"><div class="progress-bar-fill" id="collectProgressFill"></div></div>
             </div>
@@ -182,20 +246,14 @@
               <button type="button" class="filter-chip" data-filter="senren">千恋</button>
               <button type="button" class="filter-chip" data-filter="sabbat">魔女</button>
               <button type="button" class="filter-chip" data-filter="tenshi">天使</button>
-              <button type="button" class="filter-chip" data-filter="unlocked">已点亮</button>
-              <button type="button" class="filter-chip" data-filter="locked">未点亮</button>
+              <button type="button" class="filter-chip" data-filter="unlocked">已满冠</button>
+              <button type="button" class="filter-chip" data-filter="locked">未满冠</button>
             </div>
             <div class="collect-card-grid" id="collectCardGrid"></div>
           </div>
-
-          <div id="touchBoxView" class="is-hidden">
-            <button type="button" class="back-link-btn" id="btnBackToCollectGrid">← 返回全收集图鉴</button>
-            <div id="touchBoxContent"></div>
-          </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-secondary" id="btnCollectCloseFooter">返回赛马场</button>
-          <button type="button" class="btn-primary is-hidden" id="btnTouchSetOshi">💖 设为本局我推</button>
+          <button type="button" class="btn-secondary" id="btnCollectCloseFooter">返回主页</button>
         </div>
       </div>
     </div>
@@ -244,7 +302,7 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-primary" id="btnCloseRankFooter">返回赛马场</button>
+          <button type="button" class="btn-primary" id="btnCloseRankFooter">返回主页</button>
         </div>
       </div>
     </div>
@@ -288,11 +346,13 @@
           <!-- Tab 2: BGM & Chaos Audio Mixer -->
           <div id="wsPaneAudio" class="is-hidden">
             <div class="ws-card">
-              <div class="ws-card-title">🎚 修罗场无冷却叠音总线监控</div>
+              <div class="ws-card-title">🎚 语音总线监控（单角色 0.3s CD · 夺冠打断）</div>
               <div class="mixer-badges">
                 <span class="mixer-pill">硬限幅 -1.5 dB</span>
                 <span class="mixer-pill" id="mxActiveVoices">当前叠音：0 路</span>
                 <span class="mixer-pill" id="mxPeakOverlap">峰值叠音：0 路</span>
+                <span class="mixer-pill" id="mxIgnoredCd">CD忽略：0</span>
+                <span class="mixer-pill" id="mxWinInterrupts">夺冠打断：0</span>
               </div>
               <div class="duck-meter-wrap">
                 <div class="duck-meter-label">
@@ -301,29 +361,25 @@
                 </div>
                 <div class="progress-bar-track"><div class="progress-bar-fill bg-sky" id="mxDuckFill" style="width:100%"></div></div>
               </div>
+              <div class="duck-meter-wrap">
+                <div class="duck-meter-label">
+                  <span>其他角色音量电平</span>
+                  <span id="mxOtherDuckPct">38%</span>
+                </div>
+                <div class="progress-bar-track"><div class="progress-bar-fill bg-pink" id="mxOtherDuckFill" style="width:38%"></div></div>
+              </div>
               <div class="channel-stat-grid" id="mxChannelGrid"></div>
               <div class="ws-btn-row">
-                <button type="button" class="ws-action-btn primary" id="btnWsChaosBurst">💥 5连无冷却叠音压测</button>
+                <button type="button" class="ws-action-btn primary" id="btnWsChaosBurst">💥 多角色叠音 + 压低测试</button>
                 <button type="button" class="ws-action-btn" id="btnWsToggleBgmPreview">🎵 试听BGM</button>
               </div>
             </div>
 
             <div class="ws-card">
-              <div class="ws-card-title">🎛 音量控制（即时保存）</div>
-              <div class="slider-row">
-                <label for="slMasterVol">主音量</label>
-                <input type="range" id="slMasterVol" min="0" max="100" value="90" />
-                <span id="valMasterVol">90%</span>
-              </div>
-              <div class="slider-row">
-                <label for="slBgmVol">BGM 音量</label>
-                <input type="range" id="slBgmVol" min="0" max="100" value="42" />
-                <span id="valBgmVol">42%</span>
-              </div>
-              <div class="slider-row">
-                <label for="slVoiceVol">语音音量</label>
-                <input type="range" id="slVoiceVol" min="0" max="100" value="92" />
-                <span id="valVoiceVol">92%</span>
+              <div class="ws-card-title">🎛 音量控制（统一在设置面板调整）</div>
+              <div class="info-note" id="wsAudioVolSummary">主音量 90% · BGM 42% · 语音 92% · 其他角色 38%</div>
+              <div class="ws-btn-row">
+                <button type="button" class="ws-action-btn primary" id="btnWsOpenSettings">⚙️ 打开声音设置</button>
               </div>
             </div>
 
@@ -371,6 +427,23 @@
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- 圆圈黑屏虹膜转场遮罩（主页与赛场均对准主页立绘中心） -->
+    <div class="iris-transition-layer is-hidden" id="irisTransitionLayer" aria-hidden="true">
+      <svg class="iris-transition-svg" id="irisTransitionSvg" preserveAspectRatio="none">
+        <defs>
+          <mask id="irisHoleMask">
+            <rect x="0" y="0" width="100%" height="100%" fill="#ffffff" />
+            <circle id="irisHoleCircle" cx="50%" cy="41%" r="0" fill="#000000" />
+          </mask>
+        </defs>
+        <rect x="0" y="0" width="100%" height="100%" fill="#0b0a12" mask="url(#irisHoleMask)" />
+      </svg>
+      <div class="iris-loading-hint is-hidden" id="irisLoadingHint">
+        <span class="iris-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="iris-loading-text" id="irisLoadingText">加载中...</span>
       </div>
     </div>
   </div>

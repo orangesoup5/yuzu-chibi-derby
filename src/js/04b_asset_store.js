@@ -20,7 +20,7 @@
             updatedAt: new Date().toISOString(),
             bgm: null, // { id, label, mime, dataUrl }
             customCharacters: [], // extra slots added by author
-            chars: {}, // charId -> { chibi, slimeDiff, portrait, exprNormal, exprPanic, exprGoofy, exprSpeechless, bondTitles, touchLines, voices: { tap:[], hazard:[], tick:[], win:[], touch:[] } }
+            chars: {}, // charId -> { chibi, slimeDiff, exprNormal, exprPanic, exprGoofy, exprSpeechless, voices: { tap:[], hazard:[], tick:[], win:[], touch:[] } }
           };
         }
 
@@ -30,21 +30,18 @@
             state.chars[id] = {
               chibi: null,
               slimeDiff: null,
-              portrait: null,
               exprNormal: null,
               exprPanic: null,
               exprGoofy: null,
               exprSpeechless: null,
-              bondTitles: null,
-              touchLines: null,
-              voices: { tap: [], hazard: [], tick: [], win: [], touch: [] },
+              voices: { tap: [], hazard: [], tick: [], win: [], touch: [], start: [] },
             };
           }
           for (const k of EXPR_SLOT_KEYS) {
             if (state.chars[id][k] === undefined) state.chars[id][k] = null;
           }
           if (!state.chars[id].voices) {
-            state.chars[id].voices = { tap: [], hazard: [], tick: [], win: [], touch: [] };
+            state.chars[id].voices = { tap: [], hazard: [], tick: [], win: [], touch: [], start: [] };
           }
           for (const ch of VOICE_CHANNELS) {
             if (!Array.isArray(state.chars[id].voices[ch])) state.chars[id].voices[ch] = [];
@@ -120,6 +117,7 @@
         function createImgFromDataUrl(dataUrl) {
           if (!dataUrl || typeof Image === "undefined") return null;
           const img = new Image();
+          img._rawSrc = dataUrl;
           img.src = dataUrl;
           return img;
         }
@@ -160,10 +158,8 @@
           for (const char of ROSTER) {
             releaseImg(char.chibiSprite);
             releaseImg(char.slimeDiffSprite);
-            releaseImg(char.portraitSprite);
             char.chibiSprite = null;
             char.slimeDiffSprite = null;
-            char.portraitSprite = null;
             if (char.exprSprites && typeof char.exprSprites === "object") {
               for (const m of EXPR_SLOT_META) {
                 releaseImg(char.exprSprites[m.exprKey]);
@@ -194,9 +190,7 @@
           // 2. Apply URLs/metadata; lazily hydrate only active match chibi/slimeDiff sprites
           for (const char of ROSTER) {
             const entry = state.chars[char.id];
-            // Never eagerly decode portraitSprite or exprSprites (not drawn on canvas)
-            releaseImg(char.portraitSprite);
-            char.portraitSprite = null;
+            // Never eagerly decode exprSprites (not drawn on canvas)
             if (!char.exprSprites) char.exprSprites = { normal: null, panic: null, goofy: null, speechless: null };
             for (const m of EXPR_SLOT_META) {
               releaseImg(char.exprSprites[m.exprKey]);
@@ -209,17 +203,15 @@
               char.slimeDiffSprite = null;
               char.chibiDataUrl = null;
               char.slimeDiffDataUrl = null;
-              char.portraitDataUrl = null;
               char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
               continue;
             }
             char.chibiDataUrl = resolveAssetSrc(entry.chibi);
             char.slimeDiffDataUrl = resolveAssetSrc(entry.slimeDiff);
-            char.portraitDataUrl = resolveAssetSrc(entry.portrait);
             const shouldHydrate = lastActiveCharIds ? lastActiveCharIds.has(char.id) : !largePack;
             if (shouldHydrate) {
               if (char.chibiDataUrl) {
-                if (!char.chibiSprite || char.chibiSprite.src !== char.chibiDataUrl) {
+                if (!char.chibiSprite || char.chibiSprite._rawSrc !== char.chibiDataUrl) {
                   releaseImg(char.chibiSprite);
                   char.chibiSprite = createImgFromDataUrl(char.chibiDataUrl);
                 }
@@ -228,7 +220,7 @@
                 char.chibiSprite = null;
               }
               if (char.slimeDiffDataUrl) {
-                if (!char.slimeDiffSprite || char.slimeDiffSprite.src !== char.slimeDiffDataUrl) {
+                if (!char.slimeDiffSprite || char.slimeDiffSprite._rawSrc !== char.slimeDiffDataUrl) {
                   releaseImg(char.slimeDiffSprite);
                   char.slimeDiffSprite = createImgFromDataUrl(char.slimeDiffDataUrl);
                 }
@@ -245,12 +237,6 @@
             if (!char.exprDataUrls) char.exprDataUrls = { normal: null, panic: null, goofy: null, speechless: null };
             for (const m of EXPR_SLOT_META) {
               char.exprDataUrls[m.exprKey] = resolveAssetSrc(entry[m.key]);
-            }
-            if (Array.isArray(entry.bondTitles) && entry.bondTitles.length >= 4) {
-              char.bondTitles = entry.bondTitles.slice(0, 4);
-            }
-            if (Array.isArray(entry.touchLines) && entry.touchLines.length > 0) {
-              char.touchLines = entry.touchLines.slice();
             }
             for (const ch of VOICE_CHANNELS) {
               char.voices[ch] = entry.voices && Array.isArray(entry.voices[ch]) ? entry.voices[ch].slice() : [];
@@ -282,11 +268,8 @@
             for (const k of ALL_IMAGE_SLOT_KEYS) {
               if (!dst[k] && src[k]) dst[k] = src[k];
             }
-            if (!dst.bondTitles && Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) {
-              dst.bondTitles = src.bondTitles.slice(0, 4);
-            }
-            if (!dst.touchLines && Array.isArray(src.touchLines) && src.touchLines.length > 0) {
-              dst.touchLines = src.touchLines.slice();
+            if (!Array.isArray(dst.altSprites) && Array.isArray(src.altSprites)) {
+              dst.altSprites = src.altSprites.slice();
             }
             if (src.voices && typeof src.voices === "object") {
               for (const ch of VOICE_CHANNELS) {
@@ -305,15 +288,21 @@
           } else {
             state = createEmptyPack();
           }
+          let defaults = null;
           const isFileProto = typeof location !== "undefined" && location.protocol === "file:";
           if (typeof fetch === "function" && !isFileProto) {
             try {
               const resp = await fetch("./assets/default_pack.json");
               if (resp.ok) {
-                const defaults = await resp.json();
-                mergeDefaultsNonDestructive(defaults);
+                defaults = await resp.json();
               }
             } catch (_) {}
+          }
+          if (!defaults && typeof window !== "undefined" && window.__YUZU_DEFAULT_PACK__) {
+            defaults = window.__YUZU_DEFAULT_PACK__;
+          }
+          if (defaults) {
+            mergeDefaultsNonDestructive(defaults);
           }
           hydrateAllIntoRoster();
           return state;
@@ -349,19 +338,6 @@
           if (item) {
             item.label = String(label || "").trim() || item.fileName || "未命名台词";
             item.transcript = item.label;
-          }
-          hydrateAllIntoRoster();
-          return writeRaw(state);
-        }
-
-        async function updateCharMeta(charId, { bondTitles, touchLines }) {
-          const entry = ensureCharEntry(charId);
-          if (Array.isArray(bondTitles) && bondTitles.length >= 4) {
-            entry.bondTitles = bondTitles.slice(0, 4).map((x, i) => String(x || "").trim() || DEFAULT_BOND_TITLES[i]);
-          }
-          if (Array.isArray(touchLines)) {
-            const clean = touchLines.map((x) => String(x || "").trim()).filter(Boolean);
-            entry.touchLines = clean.length > 0 ? clean : null;
           }
           hydrateAllIntoRoster();
           return writeRaw(state);
@@ -480,8 +456,6 @@
             for (const k of ALL_IMAGE_SLOT_KEYS) {
               dst[k] = src[k] ? cloneMetaShallow(src[k], includeData) : null;
             }
-            dst.bondTitles = Array.isArray(src.bondTitles) ? src.bondTitles.slice() : null;
-            dst.touchLines = Array.isArray(src.touchLines) ? src.touchLines.slice() : null;
             if (Array.isArray(src.altSprites)) {
               dst.altSprites = src.altSprites.map((x) => cloneMetaShallow(x, includeData));
             }
@@ -535,15 +509,6 @@
           for (const cid of Object.keys(srcPack.chars || {})) {
             const e = srcPack.chars[cid];
             if (!e || typeof e !== "object") continue;
-            const hasTitles = Array.isArray(e.bondTitles) && e.bondTitles.length >= 4;
-            const hasLines = Array.isArray(e.touchLines) && e.touchLines.length > 0;
-            if (hasTitles || hasLines) {
-              items.push({
-                kind: "meta",
-                charId: cid,
-                approxBytes: 256 + (hasTitles ? 256 : 0) + (hasLines ? e.touchLines.join("").length * 2 + 128 : 0),
-              });
-            }
             for (const k of ALL_IMAGE_SLOT_KEYS) {
               if (e[k]) {
                 items.push({ kind: "image", charId: cid, slot: k, approxBytes: estimateMetaBytes(e[k]) });
@@ -631,10 +596,7 @@
               const src = srcPack.chars[it.charId];
               if (!out.chars[it.charId]) out.chars[it.charId] = {};
               const dst = out.chars[it.charId];
-              if (it.kind === "meta") {
-                if (Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) dst.bondTitles = src.bondTitles.slice();
-                if (Array.isArray(src.touchLines) && src.touchLines.length > 0) dst.touchLines = src.touchLines.slice();
-              } else if (it.kind === "image" && src[it.slot]) {
+              if (it.kind === "image" && src[it.slot]) {
                 dst[it.slot] = cloneMetaShallow(src[it.slot], true);
               } else if (it.kind === "voice") {
                 const list = src.voices && Array.isArray(src.voices[it.channel]) ? src.voices[it.channel] : [];
@@ -737,7 +699,6 @@
         }
 
         async function buildSlimPackAsync(options = {}) {
-          const portraitMaxSide = Number(options.portraitMaxSide) || 1024;
           const chibiMaxSide = Number(options.chibiMaxSide) || 512;
           const exprMaxSide = Number(options.exprMaxSide) || 512;
           const quality = Number.isFinite(Number(options.quality)) ? Number(options.quality) : 0.86;
@@ -798,15 +759,6 @@
             const src = state.chars[cid];
             if (!src || typeof src !== "object") continue;
             const dst = {};
-            const hasTitles = Array.isArray(src.bondTitles) && src.bondTitles.length >= 4;
-            const hasLines = Array.isArray(src.touchLines) && src.touchLines.length > 0;
-            if (hasTitles || hasLines) {
-              const metaEst = 256 + (hasTitles ? 256 : 0) + (hasLines ? src.touchLines.join("").length * 2 + 128 : 0);
-              totalOrigJsonBytes += metaEst;
-              totalSlimJsonBytes += metaEst;
-            }
-            dst.bondTitles = Array.isArray(src.bondTitles) ? src.bondTitles.slice() : null;
-            dst.touchLines = Array.isArray(src.touchLines) ? src.touchLines.slice() : null;
             if (Array.isArray(src.altSprites)) {
               dst.altSprites = src.altSprites.map((x) => cloneMetaShallow(x, true));
             }
@@ -834,9 +786,7 @@
               if (meta.dataUrl && String(meta.dataUrl).startsWith("data:image/")) {
                 const origBin = meta.dataUrl.length * 0.75;
                 origImageBytes += origBin;
-                const maxSide = k === "portrait"
-                  ? portraitMaxSide
-                  : (EXPR_SLOT_KEYS.includes(k) ? exprMaxSide : chibiMaxSide);
+                const maxSide = EXPR_SLOT_KEYS.includes(k) ? exprMaxSide : chibiMaxSide;
                 let res = null;
                 try {
                   res = compressImageFn
@@ -925,13 +875,6 @@
                 state.customCharacters.push(spec);
               }
             }
-            for (const cid of Object.keys(parsed.chars)) {
-              const src = parsed.chars[cid];
-              if (!src || typeof src !== "object") continue;
-              const dst = ensureCharEntry(cid);
-              if (Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) dst.bondTitles = src.bondTitles.slice(0, 4);
-              if (Array.isArray(src.touchLines) && src.touchLines.length > 0) dst.touchLines = src.touchLines.slice();
-            }
           } else if (parsed.schema === "yuzu-derby-pack-part-v1") {
             // Non-destructive slot-level merge for mobile split-volume imports
             for (const spec of parsed.customCharacters || []) {
@@ -949,8 +892,6 @@
               for (const k of ALL_IMAGE_SLOT_KEYS) {
                 if (src[k]) dst[k] = src[k];
               }
-              if (Array.isArray(src.bondTitles) && src.bondTitles.length >= 4) dst.bondTitles = src.bondTitles.slice(0, 4);
-              if (Array.isArray(src.touchLines) && src.touchLines.length > 0) dst.touchLines = src.touchLines.slice();
               if (src.voices && typeof src.voices === "object") {
                 for (const ch of VOICE_CHANNELS) {
                   const incoming = Array.isArray(src.voices[ch]) ? src.voices[ch] : [];
@@ -990,7 +931,7 @@
           let exprImageBytes = 0;
           let voiceBytes = 0;
           let bgmBytes = 0;
-          const baseImageSlots = ROSTER.length * 3;
+          const baseImageSlots = ROSTER.length * 2;
           const exprImageSlots = ROSTER.length * EXPR_SLOT_KEYS.length;
           const totalImageSlots = ROSTER.length * ALL_IMAGE_SLOT_KEYS.length;
           for (const cid of Object.keys(state.chars || {})) {
@@ -1049,7 +990,6 @@
           addCharVoice,
           removeCharVoice,
           updateVoiceLabel,
-          updateCharMeta,
           addCustomCharacter,
           setBgm,
           clearAll,

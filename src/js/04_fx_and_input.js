@@ -1,6 +1,29 @@
       // ============================================================
-      // 04_fx_and_input.js — 1A Tap Cute-Bounce FX, Bubble Pop Input & 4-Channel AudioBus Hook
+      // 04_fx_and_input.js — 1A Tap Cute-Bounce FX, Bubble Pop Input & Voice Bus Hook
       // ============================================================
+
+      // Obstacle voice routing taxonomy (keeps underlying channel keys "tick" / "hazard" for pack compatibility)
+      const WALL_COLLISION_HAZARD_TYPES = new Set([
+        "mushroom",
+        "windmill",
+        "roller_cage",
+        "seesaw",
+        "piston",
+        "pachinko",
+        "timed_gate",
+        "pendulum",
+        "flipper",
+      ]);
+      const TRAP_HAZARD_TYPES = new Set([
+        "slime_pool",
+        "portal",
+        "soap_bubble",
+        "boost_pad",
+        "cannon",
+        "conveyor",
+        "vortex",
+      ]);
+      const WALL_COLLISION_VOICE_EVERY = 3;
 
       function createFxState(seed = 123456) {
         return {
@@ -16,6 +39,7 @@
           tickTimer: 3.2,
           // Visual/audio edge tracker so continuous slime/boost frames trigger on ENTER, not 60x/s
           activeContactKeys: new Map(), // "racerId:type" -> expiry simTime
+          wallCollisionCounts: new Map(), // racerId -> distinct wall-type obstacle collision count
         };
       }
 
@@ -76,9 +100,9 @@
           });
         }
 
-        // Zero-cooldown overlapping voice bus ("tap" channel)
+        // Per-char mutex + 0.3s cooldown handled inside AudioBus ("tap" channel)
         fxState.lastAudioHook = { charId: racer.charId, type: "tap" };
-        AudioBus.playVoice(racer.charId, "tap", fxState.fxRng);
+        AudioBus.playVoice(racer.charId, "tap", fxState.fxRng, null, { isOshi: !!racer.isOshi });
         return { kind: "racer_1a", racerId: racer.id, charId: racer.charId };
       }
 
@@ -150,9 +174,23 @@
         return true;
       }
 
+      function triggerWallObstacleVoiceIfDue(fxState, racer, obstacleType, edgeKey, gapMs, nowMs, hookField = "hazard") {
+        if (!fxState || !shouldEmitContactEdge(fxState, edgeKey, nowMs, gapMs)) return false;
+        const rid = racer ? racer.id : 0;
+        const prev = (fxState.wallCollisionCounts && fxState.wallCollisionCounts.get(rid)) || 0;
+        const next = prev + 1;
+        if (fxState.wallCollisionCounts) fxState.wallCollisionCounts.set(rid, next);
+        if (next % WALL_COLLISION_VOICE_EVERY !== 0) return false;
+        const cid = racer ? racer.charId : "murasame";
+        const isOshi = !!(racer && racer.isOshi);
+        fxState.lastAudioHook = { charId: cid, type: "tick", [hookField]: obstacleType, hitCount: next };
+        AudioBus.playVoice(cid, "tick", fxState.fxRng, null, { isOshi });
+        return true;
+      }
+
       function handleWorldEventFx(fxState, type, payload) {
         if (!fxState || !payload) return;
-        const nowMs = Date.now();
+        const nowMs = Number.isFinite(payload.nowMs) ? payload.nowMs : Date.now();
         if (type === "bubble_pop") {
           spawnBubblePopFx(fxState, payload.x, payload.y);
         } else if (type === "unstuck") {
@@ -167,9 +205,15 @@
             maxLife: 0.72,
           });
           AudioBus.playSe("unstuck");
+        } else if (type === "wall") {
+          const r = payload.racer;
+          const rid = r ? r.id : 0;
+          const wType = payload.type || "wall";
+          triggerWallObstacleVoiceIfDue(fxState, r, wType, `${rid}:wall_bump`, 520, nowMs, "obstacle");
         } else if (type === "hazard") {
           const r = payload.racer;
           const cid = r ? r.charId : "murasame";
+          const isOshi = !!(r && r.isOshi);
           const rid = r ? r.id : 0;
           const hType = payload.type;
 
@@ -185,60 +229,111 @@
               maxLife: 0.35,
             });
             AudioBus.playSe("mushroom");
-            if (shouldEmitContactEdge(fxState, `${rid}:mushroom`, nowMs, 380)) {
-              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng);
-            }
+            triggerWallObstacleVoiceIfDue(fxState, r, hType, `${rid}:mushroom`, 380, nowMs, "hazard");
           } else if (hType === "portal") {
             fxState.ripples.push({ x: payload.x, y: payload.y, r: 16, maxR: 62, life: 0, maxLife: 0.35, color: "#8b5cf6" });
             fxState.ripples.push({ x: payload.toX, y: payload.toY, r: 16, maxR: 62, life: 0, maxLife: 0.35, color: "#06b6d4" });
             AudioBus.playSe("portal");
             fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-            AudioBus.playVoice(cid, "hazard", fxState.fxRng);
+            AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
           } else if (hType === "soap_bubble") {
             fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-            AudioBus.playVoice(cid, "hazard", fxState.fxRng);
+            AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
           } else if (hType === "slime_pool" || hType === "boost_pad") {
             // Zone-entry edge guard prevents 60x/s identical frame spam while letting all racers overlap freely
             if (shouldEmitContactEdge(fxState, `${rid}:${hType}`, nowMs, 1400)) {
               fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng);
+              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
             }
+          } else if (hType === "cannon") {
+            if (shouldEmitContactEdge(fxState, `${rid}:cannon`, nowMs, 800)) {
+              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
+              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+            }
+          } else if (hType === "cannon_fire") {
+            fxState.ripples.push({ x: payload.x, y: payload.y, r: 16, maxR: 76, life: 0, maxLife: 0.36, color: payload.color || "#f59e0b" });
+            for (let i = 0; i < 8; i++) {
+              const a = (payload.angle || Math.PI * 0.5) + (fxState.fxRng() - 0.5) * 1.1;
+              const sp = 110 + fxState.fxRng() * 140;
+              fxState.sparkles.push({
+                x: payload.x,
+                y: payload.y,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp,
+                r: 4 + fxState.fxRng() * 3,
+                color: i % 2 === 0 ? "#fde047" : (payload.color || "#fb7185"),
+                life: 0,
+                maxLife: 0.42,
+              });
+            }
+            AudioBus.playSe("cannon");
+          } else if (hType === "flipper") {
+            for (let i = 0; i < 6; i++) {
+              const a = -Math.PI * 0.5 + (fxState.fxRng() - 0.5) * 2.0;
+              const sp = 90 + fxState.fxRng() * 120;
+              fxState.sparkles.push({
+                x: payload.x,
+                y: payload.y,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp,
+                r: 3.5 + fxState.fxRng() * 2.5,
+                color: i % 2 === 0 ? "#fef08a" : (payload.color || "#38bdf8"),
+                life: 0,
+                maxLife: 0.32,
+              });
+            }
+            AudioBus.playSe("flipper");
+            triggerWallObstacleVoiceIfDue(fxState, r, hType, `${rid}:flipper`, 400, nowMs, "hazard");
+          } else if (hType === "pendulum") {
+            fxState.sparkles.push({
+              x: payload.x,
+              y: payload.y,
+              vx: (fxState.fxRng() - 0.5) * 140,
+              vy: -60 - fxState.fxRng() * 80,
+              r: 5,
+              color: payload.color || "#fbbf24",
+              life: 0,
+              maxLife: 0.35,
+            });
+            AudioBus.playSe("pendulum");
+            triggerWallObstacleVoiceIfDue(fxState, r, hType, `${rid}:pendulum`, 480, nowMs, "hazard");
+          } else if (hType === "timed_gate") {
+            fxState.ripples.push({ x: payload.x, y: payload.y, r: 10, maxR: 42, life: 0, maxLife: 0.28, color: payload.color || "#a855f7" });
+            triggerWallObstacleVoiceIfDue(fxState, r, hType, `${rid}:timed_gate`, 520, nowMs, "hazard");
+          } else if (hType === "conveyor") {
+            if (shouldEmitContactEdge(fxState, `${rid}:conveyor`, nowMs, 1500)) {
+              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
+              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+            }
+          } else if (hType === "vortex") {
+            if (shouldEmitContactEdge(fxState, `${rid}:vortex`, nowMs, 1400)) {
+              fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
+              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
+            }
+          } else if (hType === "vortex_eject") {
+            fxState.ripples.push({ x: payload.x, y: payload.y, r: 18, maxR: 68, life: 0, maxLife: 0.36, color: payload.color || "#38bdf8" });
+            AudioBus.playSe("vortex");
+          } else if (WALL_COLLISION_HAZARD_TYPES.has(hType)) {
+            // Pachinko, windmill, piston, seesaw, roller_cage — routed to "tick" every 3 distinct wall-type hits
+            triggerWallObstacleVoiceIfDue(fxState, r, hType, `${rid}:${hType}`, 520, nowMs, "hazard");
           } else {
-            // Pachinko, windmill, piston, seesaw, roller_cage — per-racer edge guard so distinct racers overlap freely
+            // Fallback for unknown trap hazard types
             if (shouldEmitContactEdge(fxState, `${rid}:${hType}`, nowMs, 520)) {
               fxState.lastAudioHook = { charId: cid, type: "hazard", hazard: hType };
-              AudioBus.playVoice(cid, "hazard", fxState.fxRng);
+              AudioBus.playVoice(cid, "hazard", fxState.fxRng, null, { isOshi });
             }
           }
         } else if (type === "finish" && payload.rank === 1) {
           spawnVictoryConfetti(fxState, payload.racer.x, payload.racer.y);
           fxState.lastAudioHook = { charId: payload.racer.charId, type: "win" };
-          AudioBus.playVoice(payload.racer.charId, "win", fxState.fxRng);
+          AudioBus.playVoice(payload.racer.charId, "win", fxState.fxRng, null, { isOshi: !!payload.racer.isOshi });
         }
       }
 
-      // Random mid-race voice tick channel (strictly visual/audio + fxRng, zero physics touch!)
+      // Disabled: "tick" voice channel is now triggered directly by wall / solid obstacle collisions.
+      // Retained as a no-op so PUBLIC_API callers remain compatible.
       function stepAudioTick(world, fxState, dt, isRacing) {
-        if (!isRacing || !world || !fxState || world.allFinished) return;
-        fxState.tickTimer -= dt;
-        if (fxState.tickTimer > 0) return;
-        fxState.tickTimer = 3.4 + fxState.fxRng() * 2.6;
-        const active = (world.racers || []).filter((r) => !r.finished);
-        if (active.length === 0) return;
-        const chosen = active[Math.floor(fxState.fxRng() * active.length) % active.length];
-        fxState.floaters.push({
-          x: chosen.x,
-          y: chosen.y - chosen.r - 36,
-          vx: (fxState.fxRng() - 0.5) * 14,
-          vy: -42,
-          text: "💬♪",
-          size: 17,
-          life: 0,
-          maxLife: 0.9,
-        });
-        fxState.lastAudioHook = { charId: chosen.charId, type: "tick" };
-        AudioBus.playVoice(chosen.charId, "tick", fxState.fxRng);
+        void world; void fxState; void dt; void isRacing;
       }
 
       function spawnOshiCheerFx(fxState, racer, cheerRes) {
@@ -292,21 +387,6 @@
         AudioBus.playSe("cheer_boost");
       }
 
-      function spawnOshiCooldownHintFx(fxState, racer, cooldownLeft) {
-        if (!fxState || !racer) return;
-        if (!shouldEmitContactEdge(fxState, "oshi:cd_hint", Date.now(), 360)) return;
-        fxState.floaters.push({
-          x: racer.x,
-          y: racer.y - racer.r - 18,
-          vx: (fxState.fxRng() - 0.5) * 14,
-          vy: -52,
-          text: `⏳ ${cooldownLeft.toFixed(1)}s`,
-          size: 13,
-          life: 0,
-          maxLife: 0.55,
-        });
-      }
-
       // Unified stage pointer handler:
       // 1) Tappable soap bubble (ONLY interactive hazard!) -> pop early
       // 2) Scheme A racer selection: overlap priority locks Oshi first;
@@ -341,7 +421,7 @@
         let bestRacer = null;
         // Scheme A overlap priority: check Oshi first within tap radius
         for (const r of world.racers) {
-          if (!r.isOshi || r.carriedByBubbleId !== null) continue;
+          if (!r.isOshi || r.carriedByBubbleId !== null || r.capturedByCannonId !== null) continue;
           if (Math.hypot(wx - r.x, wy - r.y) <= r.r * 1.30) {
             bestRacer = r;
             break;
@@ -350,7 +430,7 @@
         if (!bestRacer) {
           let bestDist = Infinity;
           for (const r of world.racers) {
-            if (r.carriedByBubbleId !== null) continue;
+            if (r.carriedByBubbleId !== null || r.capturedByCannonId !== null) continue;
             const d = Math.hypot(wx - r.x, wy - r.y);
             if (d <= r.r * 1.30 && d < bestDist) {
               bestDist = d;
@@ -364,7 +444,7 @@
           res.cheerBoosted = false;
           if (bestRacer.isOshi) {
             const isRacing = opts && opts.isRacing !== undefined ? !!opts.isRacing : (world.simTime > 0);
-            if (isRacing && !bestRacer.finished && bestRacer.carriedByBubbleId === null && typeof applyOshiCheerBoost === "function") {
+            if (isRacing && !bestRacer.finished && bestRacer.carriedByBubbleId === null && bestRacer.capturedByCannonId === null && typeof applyOshiCheerBoost === "function") {
               const cheerRes = applyOshiCheerBoost(
                 world,
                 bestRacer,
@@ -376,8 +456,6 @@
               res.cheerEffects = cheerRes.effects;
               if (cheerRes.boosted) {
                 spawnOshiCheerFx(fxState, bestRacer, cheerRes);
-              } else if (cheerRes.cooldownLeft > 0) {
-                spawnOshiCooldownHintFx(fxState, bestRacer, cheerRes.cooldownLeft);
               }
             }
           }

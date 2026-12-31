@@ -1,5 +1,5 @@
       // ============================================================
-      // 05_renderer.js — Canvas 2D Themed Tracks, 10 Hazards & Smooth Director Camera
+      // 05_renderer.js — Canvas 2D Themed Tracks, 16 Hazards & Smooth Director Camera
       // ============================================================
 
       function createCameraState() {
@@ -16,134 +16,45 @@
           trackedId: null,
           candidateId: null,
           candidateHold: 0,
-          directorTarget: "leader", // "leader" | "oshi" | "finish"
+          directorTarget: "oshi", // "oshi" | "finish"
           directorHold: 0,
           oshiHighlightCooldown: 0,
-          directorLabel: "🎬 智能导播",
+          directorLabel: "💖 锁定我推",
         };
       }
 
       function computeCameraTransform(canvasW, canvasH, world, camState, camMode, dt) {
+        void camMode;
         const worldW = world.track.worldW || 720;
         const worldH = world.track.worldH || 7800;
         const finishY = world.track.finishY || worldH - 340;
         const safeDt = Math.max(0, Math.min(0.05, Number.isFinite(dt) ? dt : FIXED_DT));
-        const mode = camMode === "oshi" || camMode === "leader" ? camMode : "auto";
 
         const racers = world.racers || [];
-        let leader = racers[0] || null;
-        let oshi = racers.find((r) => r.isOshi) || leader;
         const unfinished = racers.filter((r) => !r.finished);
-        if (unfinished.length > 0) {
-          leader = unfinished.reduce((best, cur) => (cur.y > best.y ? cur : best), unfinished[0]);
-        } else if (racers.length > 0) {
-          leader = racers.find((r) => r.finishRank === 1) || racers[0];
-        }
+        const leader = unfinished.length > 0
+          ? unfinished.reduce((best, cur) => (cur.y > best.y ? cur : best), unfinished[0])
+          : (racers.find((r) => r.finishRank === 1) || racers[0] || null);
+        const oshi = racers.find((r) => r.isOshi) || leader;
 
-        if (camState.directorHold > 0) camState.directorHold = Math.max(0, camState.directorHold - safeDt);
-        if (camState.oshiHighlightCooldown > 0) camState.oshiHighlightCooldown = Math.max(0, camState.oshiHighlightCooldown - safeDt);
-
-        // Lead hysteresis prevents micro-jitter when top racers trade lead rapidly
-        let stabilizedLeader = leader;
-        if (leader && unfinished.length > 0) {
-          const prev = unfinished.find((r) => r.id === camState.trackedId);
-          if (!prev) {
-            camState.trackedId = leader.id;
-            camState.candidateId = null;
-            camState.candidateHold = 0;
-            stabilizedLeader = leader;
-          } else if (leader.id === prev.id) {
-            camState.candidateId = null;
-            camState.candidateHold = 0;
-            stabilizedLeader = prev;
-          } else {
-            const leadGap = leader.y - prev.y;
-            if (camState.candidateId === leader.id) {
-              camState.candidateHold += safeDt;
-            } else {
-              camState.candidateId = leader.id;
-              camState.candidateHold = 0;
-            }
-            if (leadGap > 38 || camState.candidateHold > 0.36) {
-              camState.trackedId = leader.id;
-              camState.candidateId = null;
-              camState.candidateHold = 0;
-              stabilizedLeader = leader;
-            } else {
-              stabilizedLeader = prev;
-            }
-          }
-        }
-
-        const firstFinished = world.finishedOrder && world.finishedOrder.length > 0;
-        const nearFinish = !!(leader && leader.y >= finishY - 460);
         const allFinished = !!world.allFinished;
+        let targetZoom = 1.04;
+        let anchor = oshi;
+        let label = "💖 锁定我推";
 
-        let targetZoom = 1.0;
-        let anchor = stabilizedLeader;
-        let label = "🎥 领跑追踪";
-
-        if (allFinished) {
-          targetZoom = 1.10;
-          anchor = racers.find((r) => r.finishRank === 1) || leader;
+        if (allFinished || (oshi && oshi.finished)) {
           camState.directorTarget = "finish";
-          label = "🏆 冠军冲线";
-        } else if (mode === "oshi") {
-          anchor = oshi && !oshi.finished ? oshi : stabilizedLeader;
-          targetZoom = nearFinish && oshi && oshi.y >= finishY - 460 ? 1.12 : 1.04;
-          camState.directorTarget = "oshi";
-          label = oshi && oshi.finished ? "🎬 终点等待" : "💖 锁定我推";
-        } else if (mode === "leader") {
-          if (nearFinish || firstFinished) {
-            targetZoom = 1.13;
-            camState.directorTarget = "finish";
-            label = "🎬 冲线特写";
-          } else {
-            camState.directorTarget = "leader";
-            label = "🎥 领跑追踪";
-          }
-          anchor = firstFinished && unfinished.length > 0 && unfinished[0].y < finishY - 380
-            ? { x: worldW * 0.5, y: finishY - 60, vy: 0 }
-            : stabilizedLeader;
+          targetZoom = 1.10;
+          anchor = { x: worldW * 0.5, y: finishY - 40, vy: 0 };
+          label = allFinished ? "🏆 冠军冲线" : "🎬 终点等待";
         } else {
-          // Smart Auto Director: Leader main cam + Oshi drama highlights + Finish close-up
-          const oshiExciting = !!(
-            oshi &&
-            !oshi.finished &&
-            (oshi.carriedByBubbleId !== null || oshi.portalCooldown > 0.55 || (leader && Math.abs(leader.y - oshi.y) < 160 && oshi.y > 1400))
-          );
-
-          if (nearFinish || firstFinished) {
-            camState.directorTarget = "finish";
-            camState.directorHold = 0.8;
-            targetZoom = 1.14;
-            anchor = firstFinished
-              ? { x: worldW * 0.5, y: finishY - 40, vy: 0 }
-              : stabilizedLeader;
-            label = "🎬 冲线特写";
-          } else if (camState.directorTarget === "oshi") {
-            if (camState.directorHold <= 0 && !oshiExciting) {
-              camState.directorTarget = "leader";
-              camState.oshiHighlightCooldown = 3.2;
-              anchor = stabilizedLeader;
-              label = "🎬 智能·领跑";
-            } else {
-              anchor = oshi || stabilizedLeader;
-              targetZoom = 1.04;
-              label = "✨ 我推高光";
-            }
-          } else if (oshiExciting && camState.oshiHighlightCooldown <= 0 && camState.directorHold <= 0) {
-            camState.directorTarget = "oshi";
-            camState.directorHold = 1.5;
-            anchor = oshi;
-            targetZoom = 1.04;
-            label = "✨ 我推高光";
-          } else {
-            camState.directorTarget = "leader";
-            anchor = stabilizedLeader;
-            label = "🎬 智能·领跑";
-          }
+          camState.directorTarget = "oshi";
+          anchor = oshi;
+          const oshiNearFinish = !!(oshi && oshi.y >= finishY - 460);
+          targetZoom = oshiNearFinish ? 1.10 : 1.04;
+          label = "💖 锁定我推";
         }
+        camState.trackedId = oshi ? oshi.id : null;
 
         // Smooth zoom easing (avoid snap during close-up transitions)
         const zoomRate = 1 - Math.exp(-3.4 * safeDt);
@@ -258,7 +169,7 @@
               ctx.closePath();
               ctx.fill();
             } else if (motif === "star") {
-              ctx.fillStyle = col % 2 === 0 ? "rgba(139, 92, 246, 0.16)" : "rgba(236, 72, 153, 0.13)";
+              ctx.fillStyle = col % 2 === 0 ? "rgba(192, 132, 252, 0.26)" : "rgba(244, 114, 182, 0.22)";
               ctx.beginPath();
               ctx.moveTo(0, -13);
               ctx.lineTo(4, -4);
@@ -298,6 +209,223 @@
         ctx.restore();
       }
 
+      function drawFloorPattern(ctx, world, camTop, camBottom) {
+        const w = world.track.worldW || 720;
+        const pat = world.track.floorPattern || "tatami";
+        const y0 = Math.max(0, Math.floor(camTop / 120) * 120 - 120);
+        const y1 = Math.min(world.track.worldH || 8000, Math.ceil(camBottom / 120) * 120 + 120);
+
+        ctx.save();
+        if (pat === "tatami") {
+          ctx.strokeStyle = "rgba(190, 24, 93, 0.06)";
+          ctx.lineWidth = 2;
+          for (let y = y0; y < y1; y += 90) {
+            ctx.beginPath();
+            ctx.moveTo(16, y);
+            ctx.lineTo(w - 16, y);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = "rgba(244, 114, 182, 0.07)";
+          for (let y = y0; y < y1; y += 180) {
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5, y);
+            ctx.lineTo(w * 0.5, y + 90);
+            ctx.stroke();
+          }
+        } else if (pat === "ripple") {
+          ctx.strokeStyle = "rgba(14, 116, 144, 0.09)";
+          ctx.lineWidth = 2;
+          for (let y = y0; y < y1; y += 110) {
+            ctx.beginPath();
+            for (let x = 20; x <= w - 20; x += 24) {
+              const wy = y + Math.sin(x * 0.025 + y * 0.01) * 12;
+              if (x === 20) ctx.moveTo(x, wy);
+              else ctx.lineTo(x, wy);
+            }
+            ctx.stroke();
+          }
+        } else if (pat === "rune_grid") {
+          ctx.strokeStyle = "rgba(196, 181, 253, 0.11)";
+          ctx.lineWidth = 1.6;
+          for (let y = y0; y < y1; y += 160) {
+            ctx.beginPath();
+            ctx.moveTo(16, y);
+            ctx.lineTo(w - 16, y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(w * 0.5, y + 80, 120, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(w * 0.5 - 86, y + 80);
+            ctx.lineTo(w * 0.5, y - 6);
+            ctx.lineTo(w * 0.5 + 86, y + 80);
+            ctx.lineTo(w * 0.5, y + 166);
+            ctx.closePath();
+            ctx.stroke();
+          }
+        } else if (pat === "waffle") {
+          ctx.strokeStyle = "rgba(180, 83, 9, 0.08)";
+          ctx.lineWidth = 6;
+          for (let y = y0; y < y1; y += 84) {
+            ctx.beginPath();
+            ctx.moveTo(16, y);
+            ctx.lineTo(w - 16, y + 140);
+            ctx.moveTo(w - 16, y);
+            ctx.lineTo(16, y + 140);
+            ctx.stroke();
+          }
+        } else if (pat === "sunbeams") {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.34)";
+          for (let y = y0; y < y1; y += 220) {
+            ctx.beginPath();
+            ctx.moveTo(16, y);
+            ctx.lineTo(150, y);
+            ctx.lineTo(w - 16, y + 180);
+            ctx.lineTo(w - 160, y + 180);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (pat === "festival_grid") {
+          ctx.strokeStyle = "rgba(94, 234, 212, 0.09)";
+          ctx.lineWidth = 1.6;
+          for (let y = y0; y < y1; y += 96) {
+            ctx.beginPath();
+            ctx.moveTo(16, y);
+            ctx.lineTo(w - 16, y);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = "rgba(244, 114, 182, 0.08)";
+          for (let x = 96; x < w - 16; x += 96) {
+            ctx.beginPath();
+            ctx.moveTo(x, y0);
+            ctx.lineTo(x, y1);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawThemeRails(ctx, world, camTop, camBottom) {
+        const w = world.track.worldW || 720;
+        const h = world.track.worldH || 7800;
+        const style = world.track.railStyle || "wood_sakura";
+        const y0 = Math.max(0, Math.floor(camTop / 120) * 120 - 120);
+        const y1 = Math.min(h, Math.ceil(camBottom / 120) * 120 + 120);
+
+        ctx.fillStyle = world.track.railColor || "#fbcfe8";
+        ctx.fillRect(0, 0, 16, h);
+        ctx.fillRect(w - 16, 0, 16, h);
+        ctx.fillStyle = world.track.railAccent || "#f472b6";
+        ctx.fillRect(13, 0, 4, h);
+        ctx.fillRect(w - 17, 0, 4, h);
+
+        ctx.save();
+        if (style === "wood_sakura") {
+          ctx.fillStyle = "#be185d";
+          for (let y = y0; y < y1; y += 120) {
+            ctx.beginPath(); ctx.arc(7, y + 60, 4.2, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(w - 7, y + 60, 4.2, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (style === "torii") {
+          ctx.fillStyle = "#991b1b";
+          for (let y = y0; y < y1; y += 140) {
+            ctx.fillRect(0, y, 16, 22);
+            ctx.fillRect(w - 16, y, 16, 22);
+          }
+          ctx.fillStyle = "#fde047";
+          for (let y = y0; y < y1; y += 140) {
+            ctx.fillRect(2, y + 8, 12, 5);
+            ctx.fillRect(w - 14, y + 8, 12, 5);
+          }
+        } else if (style === "rune_purple") {
+          ctx.fillStyle = "#e879f9";
+          for (let y = y0; y < y1; y += 90) {
+            ctx.beginPath();
+            ctx.moveTo(8, y + 36); ctx.lineTo(13, y + 45); ctx.lineTo(8, y + 54); ctx.lineTo(3, y + 45); ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(w - 8, y + 36); ctx.lineTo(w - 3, y + 45); ctx.lineTo(w - 8, y + 54); ctx.lineTo(w - 13, y + 45); ctx.closePath();
+            ctx.fill();
+          }
+        } else if (style === "wafer") {
+          ctx.fillStyle = "#92400e";
+          for (let y = y0; y < y1; y += 44) {
+            ctx.fillRect(0, y, 14, 14);
+            ctx.fillRect(w - 14, y + 22, 14, 14);
+          }
+        } else if (style === "gold_pillar") {
+          ctx.fillStyle = "#fef08a";
+          for (let y = y0; y < y1; y += 130) {
+            ctx.fillRect(1, y + 18, 12, 64);
+            ctx.fillRect(w - 13, y + 18, 12, 64);
+          }
+          ctx.fillStyle = "#d97706";
+          for (let y = y0; y < y1; y += 130) {
+            ctx.fillRect(0, y + 14, 16, 6);
+            ctx.fillRect(0, y + 82, 16, 6);
+            ctx.fillRect(w - 16, y + 14, 16, 6);
+            ctx.fillRect(w - 16, y + 82, 16, 6);
+          }
+        } else if (style === "neon_lantern") {
+          for (let y = y0; y < y1; y += 120) {
+            ctx.fillStyle = (Math.floor(y / 120) % 2 === 0) ? "#f472b6" : "#2dd4bf";
+            ctx.beginPath(); ctx.arc(8, y + 60, 6.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(w - 8, y + 60, 6.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#fef08a";
+            ctx.beginPath(); ctx.arc(8, y + 60, 2.6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(w - 8, y + 60, 2.6, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawTerrainPolys(ctx, world, camTop, camBottom) {
+        const polys = (world.track && Array.isArray(world.track.terrainPolys)) ? world.track.terrainPolys : [];
+        if (polys.length === 0) return;
+        const fill = world.track.terrainFill || "rgba(244, 114, 182, 0.24)";
+        const stroke = world.track.terrainStroke || "#f472b6";
+        const isDark = !!(world.track && world.track.isDark);
+
+        for (const poly of polys) {
+          const pts = poly.points;
+          if (!Array.isArray(pts) || pts.length < 3) continue;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (let i = 0; i < pts.length; i++) {
+            if (pts[i][1] < minY) minY = pts[i][1];
+            if (pts[i][1] > maxY) maxY = pts[i][1];
+          }
+          if (maxY < camTop || minY > camBottom) continue;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+          ctx.closePath();
+
+          ctx.fillStyle = poly.fill || fill;
+          ctx.fill();
+
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.36)";
+          ctx.lineWidth = 8;
+          for (let sy = minY - 120; sy < maxY + 120; sy += 34) {
+            ctx.beginPath();
+            ctx.moveTo(0, sy);
+            ctx.lineTo(world.track.worldW || 720, sy + 160);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          ctx.strokeStyle = poly.stroke || stroke;
+          ctx.lineWidth = 4;
+          ctx.lineJoin = "round";
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
       function drawBackgroundAndTrack(ctx, world, camTop, camBottom) {
         const w = world.track.worldW || 720;
         const h = world.track.worldH || 7800;
@@ -309,15 +437,16 @@
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
 
+        drawFloorPattern(ctx, world, camTop, camBottom);
         drawThemeMotifs(ctx, world, camTop, camBottom);
 
-        // Soft vertical lane guides
+        // Soft vertical lane guides (subtle so terrain silhouettes pop)
         ctx.save();
-        ctx.strokeStyle = world.track.laneColor || "rgba(244, 114, 182, 0.14)";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([12, 16]);
-        for (let i = 1; i < 7; i++) {
-          const lx = (w / 7) * i;
+        ctx.strokeStyle = world.track.laneColor || "rgba(244, 114, 182, 0.12)";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([10, 22]);
+        for (let i = 1; i < 6; i++) {
+          const lx = (w / 6) * i;
           ctx.beginPath();
           ctx.moveTo(lx, 0);
           ctx.lineTo(lx, world.track.finishY);
@@ -325,25 +454,9 @@
         }
         ctx.restore();
 
-        // Zone banners & subtle dividers (only draw visible zone labels)
-        const zones = world.track.zones || [];
-        for (const z of zones) {
-          if (z.y0 + 60 < camTop || z.y0 > camBottom) continue;
-          ctx.save();
-          ctx.fillStyle = world.track.zonePillBg || "rgba(255, 255, 255, 0.65)";
-          drawRoundedRect(ctx, 28, z.y0 + 18, 286, 30, 15);
-          ctx.fill();
-          ctx.fillStyle = world.track.zonePillText || "#6b5f7a";
-          ctx.font = "bold 15px sans-serif";
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.fillText(z.label, 42, z.y0 + 34);
-          ctx.restore();
-        }
-
         // Start line
         ctx.save();
-        ctx.strokeStyle = world.track.isDark ? "rgba(94, 234, 212, 0.65)" : "rgba(16, 185, 129, 0.45)";
+        ctx.strokeStyle = world.track.isDark ? "rgba(94, 234, 212, 0.65)" : "rgba(16, 185, 129, 0.50)";
         ctx.lineWidth = 4;
         ctx.setLineDash([14, 10]);
         ctx.beginPath();
@@ -361,19 +474,8 @@
             ctx.fillRect(16 + col * sq, fy - 12 + row * 12, Math.min(sq, w - 16 - (16 + col * sq)), 12);
           }
         }
-        ctx.fillStyle = world.track.finishText || "#be123c";
-        ctx.font = "900 22px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("🏁 快乐终点线 🏁", w * 0.5, fy + 38);
 
-        // Side guard rails
-        ctx.fillStyle = world.track.railColor || "#fbcfe8";
-        ctx.fillRect(0, 0, 16, h);
-        ctx.fillRect(w - 16, 0, 16, h);
-        ctx.fillStyle = world.track.railAccent || "#f472b6";
-        ctx.fillRect(14, 0, 3, h);
-        ctx.fillRect(w - 17, 0, 3, h);
+        drawThemeRails(ctx, world, camTop, camBottom);
       }
 
       function drawHazard(ctx, h, simTime, track) {
@@ -385,12 +487,12 @@
           const y0 = h.y - h.h * 0.5;
           const g = ctx.createLinearGradient(0, y0, 0, y0 + h.h);
           g.addColorStop(0, pal ? pal.slimeA : (h.color || "rgba(163, 230, 53, 0.58)"));
-          g.addColorStop(1, pal ? pal.slimeB : "rgba(132, 204, 22, 0.72)");
+          g.addColorStop(1, pal ? pal.slimeB : (h.color || "rgba(132, 204, 22, 0.72)"));
           ctx.fillStyle = g;
           drawRoundedRect(ctx, x0, y0, h.w, h.h, 48);
           ctx.fill();
           ctx.lineWidth = 4;
-          ctx.strokeStyle = isDark ? "rgba(94, 234, 212, 0.65)" : "rgba(101, 163, 13, 0.45)";
+          ctx.strokeStyle = pal ? (pal.slimeBorder || pal.peg) : (isDark ? "rgba(94, 234, 212, 0.65)" : "rgba(101, 163, 13, 0.45)");
           ctx.stroke();
 
           ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
@@ -402,11 +504,6 @@
             ctx.arc(bx, by, br, 0, Math.PI * 2);
             ctx.fill();
           }
-          ctx.fillStyle = isDark ? "#ecfeff" : "#334155";
-          ctx.font = "900 17px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("史莱姆果冻减速池", h.x, y0 + 28);
           ctx.restore();
         } else if (h.type === "boost_pad") {
           ctx.save();
@@ -575,11 +672,6 @@
           ctx.arc(0, 0, rad - 4, simTime * 2, simTime * 2 + Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
-          ctx.fillStyle = "#1f2937";
-          ctx.font = "900 17px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(`${h.channel}${h.label}`, 0, 1);
           ctx.restore();
         } else if (h.type === "soap_bubble") {
           if (h.state === "popped") {
@@ -611,11 +703,333 @@
           ctx.arc(-r * 0.32, -r * 0.32, r * 0.24, Math.PI, Math.PI * 1.65);
           ctx.stroke();
           if (h.state === "carrying") {
-            ctx.fillStyle = isDark ? "#bae6fd" : "#0369a1";
-            ctx.font = "900 13px sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText("点我戳破!", 0, -r - 12);
+            const pulseA = (0.45 + 0.4 * Math.sin(simTime * 10)).toFixed(2);
+            ctx.strokeStyle = `rgba(125, 211, 252, ${pulseA})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (h.type === "conveyor") {
+          const x0 = h.x - h.w * 0.5;
+          const y0 = h.y - h.h * 0.5;
+          const dirX = (Number(h.dirX) || 1) >= 0 ? 1 : -1;
+          const variant = h.variant || "belt";
+          ctx.save();
+          drawRoundedRect(ctx, x0, y0, h.w, h.h, 22);
+          ctx.fillStyle = variant === "wind"
+            ? (isDark ? "rgba(56, 189, 248, 0.16)" : "rgba(56, 189, 248, 0.18)")
+            : (isDark ? "rgba(30, 41, 59, 0.66)" : "rgba(71, 85, 105, 0.22)");
+          ctx.fill();
+          ctx.strokeStyle = h.color || (pal ? pal.conveyor : "#0ea5e9");
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+          ctx.save();
+          drawRoundedRect(ctx, x0 + 3, y0 + 3, h.w - 6, h.h - 6, 19);
+          ctx.clip();
+          const spacing = 54;
+          const offset = ((simTime * 130 * dirX) % spacing + spacing) % spacing;
+          ctx.strokeStyle = variant === "wind"
+            ? (isDark ? "rgba(186, 230, 253, 0.72)" : "rgba(2, 132, 199, 0.62)")
+            : (h.accentColor || h.color || "#fde047");
+          ctx.lineWidth = variant === "wind" ? 3.5 : 5.5;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (let px = x0 - spacing + offset; px < x0 + h.w + spacing; px += spacing) {
+            if (variant === "wind") {
+              for (let row = -1; row <= 1; row++) {
+                const cy = h.y + row * (h.h * 0.28);
+                ctx.beginPath();
+                ctx.moveTo(px - 14 * dirX, cy);
+                ctx.lineTo(px + 14 * dirX, cy);
+                ctx.moveTo(px + 6 * dirX, cy - 7);
+                ctx.lineTo(px + 15 * dirX, cy);
+                ctx.lineTo(px + 6 * dirX, cy + 7);
+                ctx.stroke();
+              }
+            } else {
+              ctx.beginPath();
+              ctx.moveTo(px - 14 * dirX, y0 + 18);
+              ctx.lineTo(px + 14 * dirX, h.y);
+              ctx.lineTo(px - 14 * dirX, y0 + h.h - 18);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+          ctx.restore();
+        } else if (h.type === "vortex") {
+          const rad = Number(h.radius) || 138;
+          const spinDir = (Number(h.spinDir) || 1) >= 0 ? 1 : -1;
+          const rot = simTime * 2.6 * spinDir;
+          const colA = h.color || (pal ? pal.vortex : "#06b6d4");
+          const colB = h.accentColor || (isDark ? "#e879f9" : "#ffffff");
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          const bg = ctx.createRadialGradient(0, 0, 12, 0, 0, rad);
+          bg.addColorStop(0, isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(255, 255, 255, 0.90)");
+          bg.addColorStop(0.45, isDark ? "rgba(88, 28, 135, 0.50)" : "rgba(56, 189, 248, 0.34)");
+          bg.addColorStop(1, "rgba(56, 189, 248, 0)");
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, 0, Math.PI * 2);
+          ctx.fill();
+
+          for (let arm = 0; arm < 4; arm++) {
+            const baseA = rot + (arm * Math.PI) / 2;
+            ctx.strokeStyle = arm % 2 === 0 ? colA : colB;
+            ctx.lineWidth = arm % 2 === 0 ? 5.5 : 3.2;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            for (let s = 0; s <= 18; s++) {
+              const t = s / 18;
+              const sr = 18 + t * (rad - 24);
+              const sa = baseA - t * 2.4 * spinDir;
+              const sx = Math.cos(sa) * sr;
+              const sy = Math.sin(sa) * sr;
+              if (s === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.stroke();
+          }
+          ctx.strokeStyle = colA;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([12, 10]);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad - 4, rot, rot + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = colB;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14 + Math.sin(simTime * 7) * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (h.type === "timed_gate") {
+          const halfW = (Number(h.width) || 190) * 0.5;
+          const ht = Math.max(6, (Number(h.thickness) || 20) * 0.5);
+          const closedFrac = Math.max(0, Math.min(1, Number(h.closedFrac) || 0));
+          const innerGap = Number.isFinite(Number(h.curGap)) ? Number(h.curGap) : (1 - closedFrac) * (halfW - 14);
+          const warnPulse = h.warningOpen ? (0.45 + 0.55 * Math.sin(simTime * 28)) : 1.0;
+          const baseCol = h.color || (pal ? pal.gate : "#a855f7");
+          ctx.save();
+          // Gate energy track
+          ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.24)" : "rgba(100, 116, 139, 0.26)";
+          ctx.lineWidth = 4;
+          ctx.setLineDash([8, 8]);
+          ctx.beginPath();
+          ctx.moveTo(h.x - halfW, h.y);
+          ctx.lineTo(h.x + halfW, h.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Sliding barrier leaves
+          ctx.globalAlpha = warnPulse;
+          ctx.fillStyle = baseCol;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 3;
+          const lw = Math.max(8, halfW - innerGap);
+          drawRoundedRect(ctx, h.x - halfW, h.y - ht, lw, ht * 2, 8);
+          ctx.fill();
+          ctx.stroke();
+          drawRoundedRect(ctx, h.x + innerGap, h.y - ht, lw, ht * 2, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          // End pillars with breathing glow
+          ctx.globalAlpha = 1;
+          const glowR = 14 + (h.isClosed ? 3 : 0) + Math.sin(simTime * 6) * 2;
+          for (const px of [h.x - halfW, h.x + halfW]) {
+            ctx.fillStyle = h.warningOpen ? "#fde047" : (h.isClosed ? "#fb7185" : "#34d399");
+            ctx.beginPath();
+            ctx.arc(px, h.y, glowR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "#ffffff";
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (h.type === "flipper") {
+          const len = Number(h.length) || 108;
+          const thick = Number(h.thickness) || 22;
+          const ang = Number(h.curAngle) || 0;
+          const cd = Math.max(0, Number(h.cooldownTimer) || 0);
+          const cdMax = Math.max(0.1, Number(h.cooldownSec) || 0.60);
+          const charged = cd <= 0.01;
+          const col = h.color || (pal ? pal.flipper : "#f43f5e");
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.rotate(ang);
+          if (charged) {
+            ctx.shadowColor = h.accentColor || "#fde047";
+            ctx.shadowBlur = 14;
+          }
+          ctx.fillStyle = charged ? col : (isDark ? "#475569" : "#cbd5e1");
+          ctx.strokeStyle = charged ? "#fef08a" : "#ffffff";
+          ctx.lineWidth = 3.5;
+          drawRoundedRect(ctx, -thick * 0.5, -thick * 0.5, len + thick * 0.65, thick, thick * 0.5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          if (!charged) {
+            const chargeFrac = Math.max(0, Math.min(1, 1 - cd / cdMax));
+            ctx.fillStyle = h.accentColor || "#fde047";
+            drawRoundedRect(ctx, 4, -4, Math.max(2, (len - 10) * chargeFrac), 8, 4);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+            drawRoundedRect(ctx, 10, -4.5, len * 0.72, 9, 4.5);
+            ctx.fill();
+          }
+          // Pivot bolt
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, thick * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        } else if (h.type === "pendulum") {
+          const bx = Number.isFinite(h.bobX) ? h.bobX : h.x;
+          const by = Number.isFinite(h.bobY) ? h.bobY : (h.y + (Number(h.armLen) || 190));
+          const bobR = Number(h.bobRadius) || 40;
+          const variant = h.variant || "orb";
+          const col = h.color || (pal ? pal.pendulum : "#f59e0b");
+          const acc = h.accentColor || "#ffffff";
+          ctx.save();
+          // Faint swing arc guide
+          const armLen = Number(h.armLen) || 190;
+          const maxRad = ((Number(h.maxAngleDeg) || 52) * Math.PI) / 180;
+          ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(100, 116, 139, 0.18)";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 10]);
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, armLen, Math.PI * 0.5 - maxRad, Math.PI * 0.5 + maxRad);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Arm rod
+          ctx.strokeStyle = isDark ? "#e2e8f0" : "#64748b";
+          ctx.lineWidth = 10;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(h.x, h.y);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+
+          // Pivot cap
+          ctx.fillStyle = col;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Themed Bob
+          ctx.translate(bx, by);
+          ctx.rotate(-(Number(h.curAngle) || 0));
+          ctx.fillStyle = col;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, bobR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (variant === "lollipop") {
+            ctx.strokeStyle = acc;
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            for (let s = 0; s <= 20; s++) {
+              const t = s / 20;
+              const sr = t * (bobR - 8);
+              const sa = t * Math.PI * 4.5;
+              if (s === 0) ctx.moveTo(Math.cos(sa) * sr, Math.sin(sa) * sr);
+              else ctx.lineTo(Math.cos(sa) * sr, Math.sin(sa) * sr);
+            }
+            ctx.stroke();
+          } else if (variant === "bell") {
+            ctx.fillStyle = "#fef08a";
+            ctx.beginPath();
+            ctx.arc(0, -6, bobR * 0.42, Math.PI, Math.PI * 2);
+            ctx.lineTo(bobR * 0.56, bobR * 0.34);
+            ctx.lineTo(-bobR * 0.56, bobR * 0.34);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#b45309";
+            ctx.beginPath(); ctx.arc(0, bobR * 0.42, 6, 0, Math.PI * 2); ctx.fill();
+          } else if (variant === "lantern") {
+            ctx.strokeStyle = "#fde047";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, bobR * 0.52, bobR * 0.88, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, -bobR + 4); ctx.lineTo(0, bobR - 4);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = acc;
+            ctx.beginPath();
+            for (let p = 0; p < 4; p++) {
+              const a = (p * Math.PI) / 2;
+              const b = a + Math.PI / 4;
+              if (p === 0) ctx.moveTo(Math.cos(a) * bobR * 0.56, Math.sin(a) * bobR * 0.56);
+              else ctx.lineTo(Math.cos(a) * bobR * 0.56, Math.sin(a) * bobR * 0.56);
+              ctx.lineTo(Math.cos(b) * bobR * 0.22, Math.sin(b) * bobR * 0.22);
+            }
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        } else if (h.type === "cannon") {
+          const rad = Number(h.radius) || 38;
+          const aim = Number.isFinite(Number(h.aimAngle)) ? Number(h.aimAngle) : Math.PI * 0.5;
+          const occupied = h.occupantId !== null;
+          const recoil = (Number(h.recoilTimer) || 0) * 26;
+          const swell = occupied ? 1 + 0.14 * Math.sin(simTime * 26) : 1;
+          const col = h.color || (pal ? pal.cannon : "#f97316");
+          const acc = h.accentColor || "#fde047";
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          // Subtle aiming cone
+          ctx.save();
+          ctx.rotate(aim);
+          ctx.fillStyle = isDark ? "rgba(250, 204, 21, 0.14)" : "rgba(249, 115, 22, 0.12)";
+          ctx.beginPath();
+          ctx.moveTo(rad * 0.7, 0);
+          ctx.lineTo(rad + 92, -26);
+          ctx.lineTo(rad + 92, 26);
+          ctx.closePath();
+          ctx.fill();
+          // Barrel
+          ctx.scale(swell, swell);
+          ctx.fillStyle = col;
+          ctx.strokeStyle = occupied ? "#fef08a" : "#ffffff";
+          ctx.lineWidth = occupied ? 4.5 : 3.5;
+          drawRoundedRect(ctx, -recoil - 6, -rad * 0.60, rad * 1.48, rad * 1.20, 12);
+          ctx.fill();
+          ctx.stroke();
+          // Muzzle rim
+          ctx.fillStyle = acc;
+          drawRoundedRect(ctx, rad * 1.18 - recoil, -rad * 0.68, 12, rad * 1.36, 5);
+          ctx.fill();
+          ctx.restore();
+
+          // Turret hub
+          ctx.scale(swell, swell);
+          ctx.fillStyle = occupied ? acc : col;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 0.76, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (occupied) {
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(0, 0, rad * 0.34, 0, Math.PI * 2);
+            ctx.fill();
           }
           ctx.restore();
         }
@@ -679,7 +1093,8 @@
         return result;
       }
 
-      function drawRacer(ctx, r, simTime) {
+      function drawRacer(ctx, r, simTime, liveRank) {
+        if (r.capturedByCannonId !== null && r.capturedByCannonId !== undefined) return;
         ctx.save();
         ctx.translate(r.x, r.y);
 
@@ -839,58 +1254,63 @@
 
         ctx.restore();
 
-        // Nameplate & Oshi Bond Title Ribbon (3⑤ hung cleanly above arena nameplate)
-        ctx.save();
-        const tagText = r.isOshi ? `👑${char.shortName || char.name}` : (char.shortName || char.name);
-        ctx.font = "bold 12px sans-serif";
-        const tw = Math.max(36, ctx.measureText(tagText).width + 12);
-        const ny = r.y - Math.max(rad, spriteHalfH) - 14 + tapHopY;
-        ctx.fillStyle = r.isOshi ? "rgba(245, 158, 11, 0.96)" : "rgba(45, 38, 56, 0.78)";
-        drawRoundedRect(ctx, r.x - tw * 0.5, ny - 9, tw, 18, 9);
-        ctx.fill();
-        if (r.isOshi && !r.finished && simTime > 0 && !(r.cheerCooldown > 0)) {
-          ctx.strokeStyle = `rgba(254, 240, 138, ${(0.65 + 0.35 * Math.sin(simTime * 7)).toFixed(2)})`;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-        }
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(tagText, r.x, ny + 0.5);
+        // Overhead rank pill with built-in cheer CD (Oshi only; no character names)
+        if (r.isOshi) {
+          ctx.save();
+          const rankNum = liveRank > 0 ? Math.floor(liveRank) : (r.finishRank > 0 ? r.finishRank : 1);
+          const tagText = `#${rankNum}`;
+          ctx.font = "900 13px sans-serif";
+          const tw = Math.max(38, ctx.measureText(tagText).width + 16);
+          const th = 20;
+          const px = r.x - tw * 0.5;
+          const ny = r.y - Math.max(rad, spriteHalfH) - 15 + tapHopY;
+          const py = ny - th * 0.5;
+          const onCd = !r.finished && simTime > 0 && r.cheerCooldown > 0;
 
-        if (r.isOshi && !r.finished && simTime > 0 && r.cheerCooldown > 0) {
-          const frac = Math.max(0, Math.min(1, 1 - r.cheerCooldown / (r.cheerCooldownMax || 4.0)));
-          const barX = r.x - tw * 0.5;
-          const barY = ny + 10.5;
-          const barH = 3.5;
-          ctx.fillStyle = "rgba(30, 27, 46, 0.55)";
-          drawRoundedRect(ctx, barX, barY, tw, barH, 2);
-          ctx.fill();
-          if (frac > 0.02) {
-            const bg = ctx.createLinearGradient(barX, barY, barX + tw, barY);
-            bg.addColorStop(0, "#fb7185");
-            bg.addColorStop(1, "#fde047");
-            ctx.fillStyle = bg;
-            drawRoundedRect(ctx, barX, barY, tw * frac, barH, 2);
+          if (onCd) {
+            const cdFrac = Math.max(0, Math.min(1, 1 - r.cheerCooldown / (r.cheerCooldownMax || 4.0)));
+            ctx.fillStyle = "rgba(30, 27, 46, 0.78)";
+            drawRoundedRect(ctx, px, py, tw, th, 10);
             ctx.fill();
+            ctx.save();
+            drawRoundedRect(ctx, px, py, tw, th, 10);
+            ctx.clip();
+            if (cdFrac > 0.01) {
+              const fillGrad = ctx.createLinearGradient(px, py, px + tw, py);
+              fillGrad.addColorStop(0, "#fb7185");
+              fillGrad.addColorStop(0.55, "#f59e0b");
+              fillGrad.addColorStop(1, "#fde047");
+              ctx.fillStyle = fillGrad;
+              ctx.fillRect(px, py, tw * cdFrac, th);
+            }
+            ctx.restore();
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+            ctx.lineWidth = 1.2;
+            drawRoundedRect(ctx, px, py, tw, th, 10);
+            ctx.stroke();
+          } else {
+            const bgGrad = ctx.createLinearGradient(px, py, px + tw, py);
+            bgGrad.addColorStop(0, "#f59e0b");
+            bgGrad.addColorStop(1, "#f97316");
+            ctx.fillStyle = bgGrad;
+            drawRoundedRect(ctx, px, py, tw, th, 10);
+            ctx.fill();
+            if (!r.finished && simTime > 0) {
+              ctx.strokeStyle = `rgba(254, 240, 138, ${(0.65 + 0.35 * Math.sin(simTime * 7)).toFixed(2)})`;
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+            }
           }
-        }
 
-        if (r.isOshi && r.bondTitle) {
-          const bt = `「${r.bondTitle}」`;
-          ctx.font = "bold 10px sans-serif";
-          const btw = Math.max(46, ctx.measureText(bt).width + 10);
-          const by = ny - 18;
-          ctx.fillStyle = "rgba(190, 18, 60, 0.90)";
-          drawRoundedRect(ctx, r.x - btw * 0.5, by - 7.5, btw, 15, 7.5);
-          ctx.fill();
-          ctx.strokeStyle = "#fde68a";
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-          ctx.fillStyle = "#fef3c7";
-          ctx.fillText(bt, r.x, by + 0.5);
+          ctx.fillStyle = "#ffffff";
+          ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+          ctx.shadowBlur = 3;
+          ctx.shadowOffsetY = 1;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(tagText, r.x, ny + 0.5);
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       function drawFxLayer(ctx, fxState, isDark) {
@@ -941,6 +1361,135 @@
         }
       }
 
+      function computeOffscreenIndicators(canvasW, canvasH, world, camState) {
+        if (!world || !Array.isArray(world.racers) || !camState || canvasW <= 0 || canvasH <= 0 || !(camState.scale > 0)) {
+          return [];
+        }
+        const uiScale = canvasW / 720;
+        const viewTop = camState.y;
+        const viewBottom = camState.y + camState.viewH;
+        const baseW = 28 * uiScale;
+        const baseH = 22 * uiScale;
+        const edgePad = 14 * uiScale;
+        const safeLeft = Math.max(canvasW * 0.145, baseW * 0.65 + 8 * uiScale);
+        const safeRight = Math.max(safeLeft, canvasW - Math.max(canvasW * 0.045, baseW * 0.65 + 8 * uiScale));
+
+        const topItems = [];
+        const bottomItems = [];
+        for (const r of world.racers) {
+          const rad = r.r || RACER_RADIUS;
+          let edge = null;
+          let direction = null;
+          let distY = 0;
+          if (r.y + rad < viewTop) {
+            edge = "top";
+            direction = "up";
+            distY = viewTop - (r.y + rad);
+          } else if (r.y - rad > viewBottom) {
+            edge = "bottom";
+            direction = "down";
+            distY = (r.y - rad) - viewBottom;
+          } else {
+            continue;
+          }
+          const rawX = (r.x - (camState.offsetX || 0)) * camState.scale;
+          const x = Math.max(safeLeft, Math.min(safeRight, rawX));
+          const distFrac = Math.min(1, distY / Math.max(400, camState.viewH * 1.5));
+          const sizeMul = (r.isOshi ? 1.15 : 1.0) * (1.06 - distFrac * 0.18);
+          const item = {
+            racerId: r.id,
+            charId: r.charId,
+            isOshi: !!r.isOshi,
+            color: (r.char && r.char.color) || "#ec4899",
+            edge,
+            direction,
+            distY,
+            rawX,
+            x,
+            w: baseW * sizeMul,
+            h: baseH * sizeMul,
+            tipY: edge === "top" ? edgePad : (canvasH - edgePad),
+          };
+          if (edge === "top") topItems.push(item);
+          else bottomItems.push(item);
+        }
+
+        const spreadGroup = (items) => {
+          items.sort((a, b) => (a.rawX - b.rawX) || (a.distY - b.distY) || (a.racerId - b.racerId));
+          if (items.length > 1 && safeRight > safeLeft) {
+            const sep = Math.min(baseW * 1.08, (safeRight - safeLeft) / (items.length - 1));
+            for (let i = 1; i < items.length; i++) {
+              if (items[i].x < items[i - 1].x + sep) {
+                items[i].x = items[i - 1].x + sep;
+              }
+            }
+            if (items[items.length - 1].x > safeRight) {
+              items[items.length - 1].x = safeRight;
+            }
+            for (let i = items.length - 2; i >= 0; i--) {
+              if (items[i].x > items[i + 1].x - sep) {
+                items[i].x = items[i + 1].x - sep;
+              }
+            }
+            for (let i = 0; i < items.length; i++) {
+              items[i].x = Math.max(safeLeft, Math.min(safeRight, items[i].x));
+            }
+          }
+        };
+
+        spreadGroup(topItems);
+        spreadGroup(bottomItems);
+        return [...topItems, ...bottomItems];
+      }
+
+      function drawOffscreenIndicators(ctx, canvasW, canvasH, world, camState) {
+        const items = computeOffscreenIndicators(canvasW, canvasH, world, camState);
+        if (items.length === 0) return;
+        const uiScale = canvasW / 720;
+        items.sort((a, b) => {
+          if (a.isOshi !== b.isOshi) return a.isOshi ? 1 : -1;
+          return b.distY - a.distY;
+        });
+
+        for (const item of items) {
+          const dir = item.direction === "up" ? -1 : 1;
+          const hw = item.w * 0.5;
+          const tipY = item.tipY;
+          const wingY = tipY - dir * item.h;
+          const notchY = tipY - dir * item.h * 0.78;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(item.x, tipY);
+          ctx.lineTo(item.x + hw, wingY);
+          ctx.lineTo(item.x, notchY);
+          ctx.lineTo(item.x - hw, wingY);
+          ctx.closePath();
+
+          // Layer 1: dark shadow + outer hairline stroke
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
+          ctx.lineWidth = (item.isOshi ? 7.6 : 6.4) * uiScale;
+          ctx.shadowColor = "rgba(15, 23, 42, 0.38)";
+          ctx.shadowBlur = 6 * uiScale;
+          ctx.shadowOffsetY = dir * 2 * uiScale;
+          ctx.stroke();
+
+          // Layer 2: crisp white/gold halo stroke
+          ctx.shadowColor = "transparent";
+          ctx.shadowBlur = 0;
+          ctx.shadowOffsetY = 0;
+          ctx.strokeStyle = item.isOshi ? "#fde047" : "#ffffff";
+          ctx.lineWidth = (item.isOshi ? 5.2 : 4.2) * uiScale;
+          ctx.stroke();
+
+          // Layer 3: character representative color fill
+          ctx.fillStyle = item.color;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       function renderDerbyFrame(ctx, canvasW, canvasH, world, fxState, camState, camMode, dt) {
         if (!ctx || !world) return;
         const cam = computeCameraTransform(canvasW, canvasH, world, camState, camMode, dt);
@@ -953,13 +1502,20 @@
         ctx.translate(-cam.offsetX, -cam.y);
 
         drawBackgroundAndTrack(ctx, world, camTop, camBottom);
+        drawTerrainPolys(ctx, world, camTop, camBottom);
 
         for (const w of world.walls) {
           if (Math.max(w.ay, w.by) < camTop || Math.min(w.ay, w.by) > camBottom) continue;
           ctx.save();
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.18)";
+          ctx.lineWidth = (Number(w.thick) || 16) + 5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(w.ax, w.ay);
+          ctx.lineTo(w.bx, w.by);
+          ctx.stroke();
           ctx.strokeStyle = w.color || "#94a3b8";
           ctx.lineWidth = Number(w.thick) || 16;
-          ctx.lineCap = "round";
           ctx.beginPath();
           ctx.moveTo(w.ax, w.ay);
           ctx.lineTo(w.bx, w.by);
@@ -968,19 +1524,30 @@
         }
 
         for (const h of world.hazards) {
-          if (h.type !== "slime_pool" && h.type !== "boost_pad") continue;
-          if (h.y + 300 < camTop || h.y - 300 > camBottom) continue;
+          if (h.type !== "slime_pool" && h.type !== "boost_pad" && h.type !== "conveyor" && h.type !== "vortex") continue;
+          if (h.y + 340 < camTop || h.y - 340 > camBottom) continue;
           drawHazard(ctx, h, world.simTime, world.track);
         }
         for (const h of world.hazards) {
-          if (h.type === "slime_pool" || h.type === "boost_pad" || h.type === "soap_bubble") continue;
-          if (h.y + 520 < camTop || h.y - 520 > camBottom) continue;
+          if (h.type === "slime_pool" || h.type === "boost_pad" || h.type === "conveyor" || h.type === "vortex" || h.type === "soap_bubble") continue;
+          if (h.y + 540 < camTop || h.y - 540 > camBottom) continue;
           drawHazard(ctx, h, world.simTime, world.track);
         }
 
+        const standings = typeof getSortedStandings === "function" ? getSortedStandings(world) : world.racers;
+        const oshiIdx = standings.findIndex((r) => r.isOshi);
+        const oshiRank = oshiIdx >= 0 ? oshiIdx + 1 : 1;
+        let oshiRacer = null;
         for (const r of world.racers) {
+          if (r.isOshi) {
+            oshiRacer = r;
+            continue;
+          }
           if (r.y + 120 < camTop || r.y - 120 > camBottom) continue;
-          drawRacer(ctx, r, world.simTime);
+          drawRacer(ctx, r, world.simTime, 0);
+        }
+        if (oshiRacer && oshiRacer.y + 120 >= camTop && oshiRacer.y - 120 <= camBottom) {
+          drawRacer(ctx, oshiRacer, world.simTime, oshiRank);
         }
 
         for (const h of world.hazards) {
@@ -991,4 +1558,5 @@
 
         drawFxLayer(ctx, fxState, !!world.track.isDark);
         ctx.restore();
+        drawOffscreenIndicators(ctx, canvasW, canvasH, world, cam);
       }

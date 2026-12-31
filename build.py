@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -17,6 +18,8 @@ ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
 SHELL_PATH = SRC / "shell.html"
 OUT_PATH = ROOT / "index.html"
+DEFAULT_PACK_JSON = ROOT / "assets" / "default_pack.json"
+DEFAULT_PACK_JS = ROOT / "assets" / "default_pack.js"
 
 INJECT_RE = re.compile(r"^[ \t]*(?:/\*|<!--)\s*@INJECT:([^\s]+)\s*(?:\*/|-->)\r?\n?", re.MULTILINE)
 
@@ -208,32 +211,67 @@ def run_static_checks(html_text: str) -> None:
     )
 
 
+def assemble_default_pack_js() -> str:
+    data = json.loads(DEFAULT_PACK_JSON.read_text(encoding="utf-8"))
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return f"window.__YUZU_DEFAULT_PACK__={payload};\n"
+
+
 def main() -> int:
     check_only = "--check" in sys.argv[1:]
     built_text = assemble()
     built_bytes = built_text.encode("utf-8")
     built_sha = hashlib.sha256(built_bytes).hexdigest()
 
+    pack_js_text = assemble_default_pack_js()
+    pack_js_bytes = pack_js_text.encode("utf-8")
+    pack_js_sha = hashlib.sha256(pack_js_bytes).hexdigest()
+
     run_static_checks(built_text)
 
     if check_only:
+        ok = True
+        if not DEFAULT_PACK_JS.is_file():
+            print("[MISSING] assets/default_pack.js does not exist. Run: python build.py")
+            ok = False
+        else:
+            existing_pack_bytes = DEFAULT_PACK_JS.read_bytes()
+            existing_pack_sha = hashlib.sha256(existing_pack_bytes).hexdigest()
+            if pack_js_bytes != existing_pack_bytes:
+                print(
+                    f"[MISMATCH] assets/default_pack.js ({len(existing_pack_bytes)} B, {existing_pack_sha[:12]}) != "
+                    f"built ({len(pack_js_bytes)} B, {pack_js_sha[:12]}). Run: python build.py"
+                )
+                ok = False
+            else:
+                print(
+                    f"[BYTE MATCH] assets/default_pack.js == default_pack.json ({len(pack_js_bytes)} B, "
+                    f"sha256={pack_js_sha[:16]})"
+                )
         if not OUT_PATH.is_file():
             print("[MISSING] index.html does not exist. Run: python build.py")
-            return 1
-        existing_bytes = OUT_PATH.read_bytes()
-        existing_sha = hashlib.sha256(existing_bytes).hexdigest()
-        if built_bytes != existing_bytes:
-            print(
-                f"[MISMATCH] index.html ({len(existing_bytes)} B, {existing_sha[:12]}) != "
-                f"built ({len(built_bytes)} B, {built_sha[:12]}). Run: python build.py"
-            )
-            return 1
-        print(
-            f"[BYTE MATCH] index.html == src/ build ({len(built_bytes)} B, "
-            f"{len(built_text.splitlines())} lines, sha256={built_sha[:16]})"
-        )
-        return 0
+            ok = False
+        else:
+            existing_bytes = OUT_PATH.read_bytes()
+            existing_sha = hashlib.sha256(existing_bytes).hexdigest()
+            if built_bytes != existing_bytes:
+                print(
+                    f"[MISMATCH] index.html ({len(existing_bytes)} B, {existing_sha[:12]}) != "
+                    f"built ({len(built_bytes)} B, {built_sha[:12]}). Run: python build.py"
+                )
+                ok = False
+            else:
+                print(
+                    f"[BYTE MATCH] index.html == src/ build ({len(built_bytes)} B, "
+                    f"{len(built_text.splitlines())} lines, sha256={built_sha[:16]})"
+                )
+        return 0 if ok else 1
 
+    DEFAULT_PACK_JS.write_bytes(pack_js_bytes)
+    print(
+        f"[BUILT] assets/{DEFAULT_PACK_JS.name} ({len(pack_js_bytes)} B, "
+        f"sha256={pack_js_sha[:16]})"
+    )
     OUT_PATH.write_bytes(built_bytes)
     print(
         f"[BUILT] {OUT_PATH.name} ({len(built_bytes)} B, "
