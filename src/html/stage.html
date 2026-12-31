@@ -20,6 +20,7 @@
       </div>
       <div class="hud-row">
         <button type="button" class="hud-action-btn oshi-btn" id="btnPickOshiHud">💖 我推：丛雨 · 初见吾主</button>
+        <button type="button" class="hud-action-btn coin-btn" id="btnCoinsHud" title="点击升级我推应援能力">🪙 0</button>
         <button type="button" class="hud-action-btn cam-btn" id="btnCamMode">🎥 导播：智能</button>
       </div>
     </header>
@@ -123,13 +124,39 @@
             <div class="result-banner-main" id="resultBannerMain">冠军揭晓</div>
             <div class="result-banner-sub" id="resultBannerSub">全员无伤快乐完赛</div>
           </div>
+          <div class="coin-reward-banner is-hidden" id="resultCoinBanner"></div>
           <div class="bond-promo-banner is-hidden" id="bondPromoBanner"></div>
           <div class="result-list" id="resultList"></div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" id="btnResultChangeOshi">🔄 重选我推</button>
-          <button type="button" class="btn-secondary" id="btnResultRandomTrack">🔀 换赛道</button>
+        <div class="modal-footer result-footer">
+          <button type="button" class="btn-secondary" id="btnResultUpgrade">⚡ 升级</button>
+          <button type="button" class="btn-secondary" id="btnResultChangeOshi">🔄 我推</button>
+          <button type="button" class="btn-secondary" id="btnResultRandomTrack">🔀 赛道</button>
           <button type="button" class="btn-primary" id="btnResultNextRace">🏁 再来一局</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- P2: 金币应援双轨升级弹窗（Lv.1 → Lv.50 轻松档） -->
+    <div class="modal-backdrop is-hidden" id="upgradeModal" role="dialog" aria-modal="true" aria-label="应援能力升级">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title">⚡ 我推应援升级（双轨独立）</h3>
+          <button type="button" class="modal-close-btn" id="btnCloseUpgradeModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="upgrade-balance-card">
+            <div class="upgrade-balance-main">
+              <span>当前金币</span>
+              <strong id="upgradeCoinBalance">🪙 0</strong>
+            </div>
+            <div class="upgrade-balance-sub" id="upgradeCoinMeta">累计获得 0 · 名次奖励：100 / 70 / 55 / 45 / 35 / 30 / 25</div>
+          </div>
+          <div id="upgradeTrackList" class="upgrade-track-list"></div>
+          <div class="info-note" style="margin-top:8px;">应援冷却固定 <strong>4.0s</strong>，增益仅对我推生效；进度与金币自动保存在本地。</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-primary" id="btnCloseUpgradeFooter">返回赛马场</button>
         </div>
       </div>
     </div>

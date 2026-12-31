@@ -133,6 +133,7 @@
         const badgeSeed = el("badgeSeed");
         const badgeTrack = el("badgeTrackName");
         const btnOshiHud = el("btnPickOshiHud");
+        const btnCoinsHud = el("btnCoinsHud");
         const btnCam = el("btnCamMode");
         const tabCollect = el("tabBtnCollect");
         const preBar = el("preMatchBar");
@@ -146,6 +147,11 @@
         if (btnOshiHud) {
           const wins = appState.save.oshiWins[oshi.id] || 0;
           btnOshiHud.textContent = `💖 我推：${oshi.name} · ${getBondTitle(oshi, wins)}`;
+        }
+        if (btnCoinsHud) {
+          const coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0));
+          btnCoinsHud.textContent = `🪙 ${coins}`;
+          btnCoinsHud.classList.toggle("can-upgrade", canAffordAnyUpgrade(appState.save));
         }
         if (btnCam) {
           const cm = CAM_LABELS[appState.save.camMode] ? appState.save.camMode : "auto";
@@ -327,6 +333,17 @@
         const sorted = getSortedStandings(appState.world);
         const champ = sorted[0];
         let promotedInfo = null;
+        const oshiIdx = sorted.findIndex((r) => r.isOshi);
+        const oshiRank = oshiIdx >= 0 ? oshiIdx + 1 : sorted.length;
+        const coinReward = getRankCoinReward(oshiRank);
+        appState.save.coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0)) + coinReward;
+        appState.save.totalCoinsEarned = Math.max(0, Math.floor(Number(appState.save.totalCoinsEarned) || 0)) + coinReward;
+        const coinInfo = {
+          rank: oshiRank,
+          reward: coinReward,
+          balance: appState.save.coins,
+          canUpgrade: canAffordAnyUpgrade(appState.save),
+        };
         if (champ) {
           const prevCharWins = appState.save.charWins[champ.charId] || 0;
           appState.save.charWins[champ.charId] = prevCharWins + 1;
@@ -350,14 +367,15 @@
         }
         persistSaveState(appState.save);
         syncHudUI();
-        openResultModal(sorted, promotedInfo);
+        openResultModal(sorted, promotedInfo, coinInfo);
       }
 
-      function openResultModal(sorted, promotedInfo = null) {
+      function openResultModal(sorted, promotedInfo = null, coinInfo = null) {
         const modal = el("resultModal");
         const banner = el("resultBanner");
         const main = el("resultBannerMain");
         const sub = el("resultBannerSub");
+        const coinBanner = el("resultCoinBanner");
         const promo = el("bondPromoBanner");
         const list = el("resultList");
         if (!modal || !list) return;
@@ -376,6 +394,15 @@
             ? "已解锁 2x 倍速"
             : `再完赛 ${Math.max(0, 2 - appState.save.completedMatches)} 局解锁 2x 倍速`;
           sub.textContent = `${appState.currentTrack.name} · ${unlockNote} · 全收集 ${collected}/${ROSTER.length}`;
+        }
+        if (coinBanner) {
+          if (coinInfo) {
+            const hint = coinInfo.canUpgrade ? " · 可升级应援！" : "";
+            coinBanner.textContent = `🪙 获得 +${coinInfo.reward} 金币（我推第 ${coinInfo.rank} 名）· 余额 ${coinInfo.balance}${hint}`;
+            coinBanner.classList.remove("is-hidden");
+          } else {
+            coinBanner.classList.add("is-hidden");
+          }
         }
         if (promo) {
           if (promotedInfo) {
@@ -397,7 +424,7 @@
       }
 
       function closeAllOverlays() {
-        for (const id of ["trackModal", "oshiModal", "resultModal", "collectModal", "rankModal", "workshopDrawer"]) {
+        for (const id of ["trackModal", "oshiModal", "resultModal", "upgradeModal", "collectModal", "rankModal", "workshopDrawer"]) {
           closeModal(id);
         }
         syncActiveMatchSprites();
@@ -1240,6 +1267,98 @@
         }
       });
 
+      function renderUpgradeModal() {
+        const balEl = el("upgradeCoinBalance");
+        const metaEl = el("upgradeCoinMeta");
+        const listEl = el("upgradeTrackList");
+        if (!listEl) return;
+
+        const coins = Math.max(0, Math.floor(Number(appState.save.coins) || 0));
+        const earned = Math.max(0, Math.floor(Number(appState.save.totalCoinsEarned) || 0));
+        const dashLv = Math.max(1, Math.min(CHEER_UPGRADE_MAX_LEVEL, Math.floor(Number(appState.save.cheerDashLevel) || 1)));
+        const rescueLv = Math.max(1, Math.min(CHEER_UPGRADE_MAX_LEVEL, Math.floor(Number(appState.save.cheerRescueLevel) || 1)));
+
+        if (balEl) balEl.textContent = `🪙 ${coins}`;
+        if (metaEl) metaEl.textContent = `累计获得 ${earned} · 名次奖励：${RANK_COIN_REWARDS.join(" / ")}`;
+
+        const tracks = [
+          {
+            key: "dash",
+            title: "⚡ 冲刺加速",
+            css: "is-dash",
+            lv: dashLv,
+            fillCls: "",
+            curStats: (p) => `倍率 x${p.dashMul.toFixed(2)} · 极速 ${Math.round(p.dashCruiseCap)} · 持续 ${p.dashDurationSec.toFixed(2)}s`,
+            nextStats: (p) => `→ x${p.dashMul.toFixed(2)} · 极速 ${Math.round(p.dashCruiseCap)} · ${p.dashDurationSec.toFixed(2)}s`,
+          },
+          {
+            key: "rescue",
+            title: "🫧 脱困防黏",
+            css: "is-rescue",
+            lv: rescueLv,
+            fillCls: "bg-sky",
+            curStats: (p) => `倍率 x${p.rescueMul.toFixed(2)} · 破黏 +${Math.round(p.slimeBreakVy)} · 抗黏 ${p.slimeClearSec.toFixed(2)}s`,
+            nextStats: (p) => `→ x${p.rescueMul.toFixed(2)} · 破黏 +${Math.round(p.slimeBreakVy)} · ${p.slimeClearSec.toFixed(2)}s`,
+          },
+        ];
+
+        listEl.innerHTML = tracks.map((t) => {
+          const isMax = t.lv >= CHEER_UPGRADE_MAX_LEVEL;
+          const pct = Math.round(((t.lv - 1) / Math.max(1, CHEER_UPGRADE_MAX_LEVEL - 1)) * 100);
+          const curP = resolveOshiCheerParams({ dashLevel: dashLv, rescueLevel: rescueLv });
+          const nextP = resolveOshiCheerParams({
+            dashLevel: t.key === "dash" ? Math.min(CHEER_UPGRADE_MAX_LEVEL, dashLv + 1) : dashLv,
+            rescueLevel: t.key === "rescue" ? Math.min(CHEER_UPGRADE_MAX_LEVEL, rescueLv + 1) : rescueLv,
+          });
+          const cost = getCheerUpgradeCost(t.lv);
+          const maxAff = getMaxAffordableUpgrades(coins, t.lv);
+          const canBuy = !isMax && cost !== null && coins >= cost;
+          const mainLabel = isMax
+            ? "已满级 MAX"
+            : (canBuy ? `升级至 Lv.${t.lv + 1}（🪙 ${cost}）` : `需要 🪙 ${cost}（差 ${cost - coins}）`);
+          const maxBtnHtml = (!isMax && maxAff.count >= 2)
+            ? `<button type="button" class="btn-upgrade-max" data-upgrade-track="${t.key}" data-upgrade-steps="${maxAff.count}">连升 +${maxAff.count}（🪙 ${maxAff.totalCost}）</button>`
+            : "";
+
+          return `<div class="upgrade-track-card ${t.css}">
+            <div class="upgrade-track-head">
+              <span class="upgrade-track-title">${t.title}</span>
+              <span class="upgrade-lv-pill">Lv.${t.lv} / ${CHEER_UPGRADE_MAX_LEVEL}</span>
+            </div>
+            <div class="progress-bar-track"><div class="progress-bar-fill ${t.fillCls}" style="width:${pct}%"></div></div>
+            <div class="upgrade-stats-row">
+              <div>当前：${t.curStats(curP)}</div>
+              <div class="upgrade-stats-next">${isMax ? "已达最高等级，应援火力全开！" : `下一级：${t.nextStats(nextP)}`}</div>
+            </div>
+            <div class="upgrade-btn-row">
+              <button type="button" class="btn-upgrade-main" data-upgrade-track="${t.key}" data-upgrade-steps="1" ${canBuy ? "" : "disabled"}>${mainLabel}</button>
+              ${maxBtnHtml}
+            </div>
+          </div>`;
+        }).join("");
+
+        listEl.querySelectorAll("[data-upgrade-track]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const trackKey = btn.getAttribute("data-upgrade-track");
+            const steps = Number(btn.getAttribute("data-upgrade-steps")) || 1;
+            const res = upgradeCheerTrack(appState.save, trackKey, steps);
+            if (res.ok) {
+              persistSaveState(appState.save);
+              AudioBus.playSe("cheer_boost");
+              syncHudUI();
+              renderUpgradeModal();
+            }
+          });
+        });
+      }
+
+      function openUpgradeModal() {
+        const modal = el("upgradeModal");
+        if (!modal) return;
+        renderUpgradeModal();
+        modal.classList.remove("is-hidden");
+      }
+
       function openTrackModal() {
         const modal = el("trackModal");
         if (!modal) return;
@@ -1305,6 +1424,9 @@
         el("btnRerollSeed")?.addEventListener("click", () => prepareMatch(generateMatchSeed()));
         el("btnPreOshi")?.addEventListener("click", () => openOshiModal());
         el("btnPickOshiHud")?.addEventListener("click", () => openOshiModal());
+        el("btnCoinsHud")?.addEventListener("click", () => openUpgradeModal());
+        el("btnCloseUpgradeModal")?.addEventListener("click", () => closeModal("upgradeModal"));
+        el("btnCloseUpgradeFooter")?.addEventListener("click", () => closeModal("upgradeModal"));
         el("badgeTrackName")?.addEventListener("click", () => openTrackModal());
         el("btnPickTrack")?.addEventListener("click", () => openTrackModal());
 
@@ -1364,6 +1486,10 @@
         });
 
         el("btnCloseResultModal")?.addEventListener("click", () => closeModal("resultModal"));
+        el("btnResultUpgrade")?.addEventListener("click", () => {
+          closeModal("resultModal");
+          openUpgradeModal();
+        });
         el("btnResultNextRace")?.addEventListener("click", () => {
           closeModal("resultModal");
           prepareMatch(generateMatchSeed());
@@ -1845,9 +1971,18 @@
         OSHI_CHEER_COOLDOWN_SEC,
         OSHI_CHEER_BASE_CONFIG,
         OSHI_PASSIVE_ESCORT,
+        RANK_COIN_REWARDS,
+        CHEER_UPGRADE_MAX_LEVEL,
+        getRankCoinReward,
+        getCheerUpgradeCost,
+        getMaxAffordableUpgrades,
+        upgradeCheerTrack,
+        canAffordAnyUpgrade,
         resolveOshiCheerParams,
         applyOshiCheerBoost,
         getOshiCheerConfig,
+        openUpgradeModal,
+        renderUpgradeModal,
         getSortedStandings,
         createFxState,
         triggerRacerTap1A,

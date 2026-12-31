@@ -208,6 +208,95 @@
       // Safe localStorage wrapper (falls back to memory when running headless in Node.js)
       const memStorage = {};
 
+      // P2 Coin & Dual-Track Cheer Upgrade Economy ("轻松档")
+      const RANK_COIN_REWARDS = [100, 70, 55, 45, 35, 30, 25];
+      const CHEER_UPGRADE_MAX_LEVEL = 50;
+
+      function clampCheerLevel(v) {
+        return Math.max(1, Math.min(CHEER_UPGRADE_MAX_LEVEL, Math.floor(Number(v) || 1)));
+      }
+
+      function getRankCoinReward(rank) {
+        const idx = Math.floor(Number(rank) || 0) - 1;
+        if (idx < 0) return RANK_COIN_REWARDS[RANK_COIN_REWARDS.length - 1];
+        if (idx >= RANK_COIN_REWARDS.length) return RANK_COIN_REWARDS[RANK_COIN_REWARDS.length - 1];
+        return RANK_COIN_REWARDS[idx];
+      }
+
+      function getCheerUpgradeCost(currentLevel) {
+        const lv = clampCheerLevel(currentLevel);
+        if (lv >= CHEER_UPGRADE_MAX_LEVEL) return null;
+        return Math.round((10 + (lv - 1) * 1.5) / 5) * 5;
+      }
+
+      function getMaxAffordableUpgrades(coins, currentLevel) {
+        let bal = Math.max(0, Math.floor(Number(coins) || 0));
+        let lv = clampCheerLevel(currentLevel);
+        let count = 0;
+        let totalCost = 0;
+        while (lv < CHEER_UPGRADE_MAX_LEVEL) {
+          const c = getCheerUpgradeCost(lv);
+          if (c === null || bal < c) break;
+          bal -= c;
+          totalCost += c;
+          lv += 1;
+          count += 1;
+        }
+        return { count, totalCost, targetLevel: lv };
+      }
+
+      function upgradeCheerTrack(save, trackKey, steps = 1) {
+        const field = trackKey === "rescue" ? "cheerRescueLevel" : "cheerDashLevel";
+        const key = trackKey === "rescue" ? "rescue" : "dash";
+        if (!save || typeof save !== "object") {
+          return { ok: false, reason: "invalid_save", trackKey: key, prevLevel: 1, newLevel: 1, spent: 0, remainingCoins: 0 };
+        }
+        let coins = Math.max(0, Math.floor(Number(save.coins) || 0));
+        let lv = clampCheerLevel(save[field]);
+        const prevLevel = lv;
+        const maxSteps = Math.max(1, Math.floor(Number(steps) || 1));
+        let spent = 0;
+        let upgraded = 0;
+        while (upgraded < maxSteps && lv < CHEER_UPGRADE_MAX_LEVEL) {
+          const cost = getCheerUpgradeCost(lv);
+          if (cost === null || coins < cost) break;
+          coins -= cost;
+          spent += cost;
+          lv += 1;
+          upgraded += 1;
+        }
+        if (upgraded === 0) {
+          return {
+            ok: false,
+            reason: prevLevel >= CHEER_UPGRADE_MAX_LEVEL ? "max_level" : "insufficient_coins",
+            trackKey: key,
+            prevLevel,
+            newLevel: prevLevel,
+            spent: 0,
+            remainingCoins: coins,
+          };
+        }
+        save.coins = coins;
+        save[field] = lv;
+        return {
+          ok: true,
+          trackKey: key,
+          prevLevel,
+          newLevel: lv,
+          upgraded,
+          spent,
+          remainingCoins: coins,
+        };
+      }
+
+      function canAffordAnyUpgrade(save) {
+        if (!save) return false;
+        const coins = Math.max(0, Math.floor(Number(save.coins) || 0));
+        const dashCost = getCheerUpgradeCost(save.cheerDashLevel);
+        const rescueCost = getCheerUpgradeCost(save.cheerRescueLevel);
+        return (dashCost !== null && coins >= dashCost) || (rescueCost !== null && coins >= rescueCost);
+      }
+
       function loadSaveState() {
         const keys = getPeriodKeys();
         const defaults = {
@@ -217,6 +306,10 @@
           completedMatches: 0,
           speedMul: 1,
           camMode: "auto", // "auto" | "leader" | "oshi"
+          coins: 0,
+          totalCoinsEarned: 0,
+          cheerDashLevel: 1,
+          cheerRescueLevel: 1,
           charWins: {},
           oshiWins: {},
           oshiMatchCounts: {},
@@ -250,6 +343,10 @@
           return {
             ...defaults,
             ...parsed,
+            coins: Math.max(0, Math.floor(Number(parsed.coins) || 0)),
+            totalCoinsEarned: Math.max(0, Math.floor(Number(parsed.totalCoinsEarned) || 0)),
+            cheerDashLevel: clampCheerLevel(parsed.cheerDashLevel),
+            cheerRescueLevel: clampCheerLevel(parsed.cheerRescueLevel),
             charWins: parsed.charWins && typeof parsed.charWins === "object" ? parsed.charWins : {},
             oshiWins: parsed.oshiWins && typeof parsed.oshiWins === "object" ? parsed.oshiWins : {},
             oshiMatchCounts: parsed.oshiMatchCounts && typeof parsed.oshiMatchCounts === "object" ? parsed.oshiMatchCounts : {},

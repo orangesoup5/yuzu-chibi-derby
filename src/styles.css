@@ -1876,3 +1876,207 @@ body {
   font-size: 10.5px;
   font-weight: 800;
 }
+
+/* P2 Coin HUD & Dual-Track Cheer Upgrade Modal */
+.hud-action-btn.coin-btn {
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.hud-action-btn.coin-btn.can-upgrade {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+  color: #92400e;
+}
+
+.hud-action-btn.coin-btn.can-upgrade::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #f43f5e;
+  border: 1.5px solid #ffffff;
+}
+
+.coin-reward-banner {
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border: 1.5px solid rgba(245, 158, 11, 0.42);
+  color: #92400e;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.result-footer {
+  gap: 5px;
+}
+
+.result-footer .btn-secondary {
+  padding: 9px 7px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.result-footer .btn-primary {
+  padding: 9px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.upgrade-balance-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffbeb, #fef3c7);
+  border: 1.5px solid rgba(245, 158, 11, 0.42);
+  margin-bottom: 10px;
+}
+
+.upgrade-balance-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.upgrade-balance-main strong {
+  font-size: 18px;
+  color: #b45309;
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrade-balance-sub {
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #a16207;
+}
+
+.upgrade-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.upgrade-track-card {
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}
+
+.upgrade-track-card.is-dash {
+  border-color: rgba(244, 63, 94, 0.3);
+  background: linear-gradient(180deg, #fff9fb, #ffffff);
+}
+
+.upgrade-track-card.is-rescue {
+  border-color: rgba(14, 165, 233, 0.3);
+  background: linear-gradient(180deg, #f4faff, #ffffff);
+}
+
+.upgrade-track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.upgrade-track-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.upgrade-lv-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.upgrade-track-card.is-dash .upgrade-lv-pill {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.upgrade-track-card.is-rescue .upgrade-lv-pill {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.upgrade-stats-row {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrade-stats-next {
+  color: #047857;
+  font-weight: 800;
+}
+
+.upgrade-btn-row {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.btn-upgrade-main {
+  flex: 1;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.btn-upgrade-main:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-upgrade-main:disabled {
+  background: #e2e8f0;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.btn-upgrade-max {
+  border: 1.5px solid rgba(245, 158, 11, 0.55);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #b45309;
+  background: #fffbeb;
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-upgrade-max:active {
+  transform: scale(0.96);
+}
