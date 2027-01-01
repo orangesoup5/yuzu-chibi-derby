@@ -233,8 +233,9 @@
               try { a.onended = null; } catch (_) {}
               try { a.onerror = null; } catch (_) {}
               try { a.onloadedmetadata = null; } catch (_) {}
+              try { a.ontimeupdate = null; } catch (_) {}
+              try { a.pause(); } catch (_) {}
               if (interrupted) {
-                try { a.pause(); } catch (_) {}
                 try { a.currentTime = 0; } catch (_) {}
               }
               try { a.src = ""; } catch (_) {}
@@ -418,7 +419,8 @@
 
         function getDecodeKey(clip) {
           if (!clip) return "";
-          return clip.id || clip.label || (clip.dataUrl || clip.url || "").slice(0, 64);
+          if (!clip.dataUrl && clip.url) return `url:${clip.url}`;
+          return clip.id || clip.label || (clip.dataUrl || "").slice(0, 64);
         }
 
         function isClipDecoded(clip) {
@@ -684,6 +686,11 @@
           audio.volume = computeHtmlAudioVolume(entry);
           entry.audioEls.push(audio);
 
+          const offset = Math.max(0, Number(clip && clip.start) || 0);
+          const sliceDur = Number(clip && clip.duration) > 0 ? Number(clip.duration) : 0;
+          const isSliced = offset > 0 || sliceDur > 0;
+          let startedPlayback = false;
+
           const onFinish = () => settleEntry(entry, { interrupted: false, applyCooldown: true });
           const fallbackToSynth = () => {
             if (entry.settled || entry.gen !== interruptGen) return;
@@ -697,6 +704,7 @@
                 try { a.onended = null; } catch (_) {}
                 try { a.onerror = null; } catch (_) {}
                 try { a.onloadedmetadata = null; } catch (_) {}
+                try { a.ontimeupdate = null; } catch (_) {}
                 try { a.pause(); } catch (_) {}
                 try { a.src = ""; } catch (_) {}
               }
@@ -705,25 +713,75 @@
             playSynthVoiceFallback(fallbackCharId, channel, entry);
           };
 
-          audio.onended = onFinish;
-          audio.onerror = fallbackToSynth;
-          audio.onloadedmetadata = () => {
-            if (entry.settled || entry.gen !== interruptGen) return;
-            if (Number.isFinite(audio.duration) && audio.duration > 0) {
-              if (entry.fallbackTimer) clearTimeout(entry.fallbackTimer);
-              const ms = Math.max(150, Math.min(10000, Math.round(audio.duration * 1000) + 350));
+          const beginSlicePlayback = () => {
+            if (startedPlayback || entry.settled || entry.gen !== interruptGen) return;
+            startedPlayback = true;
+            if (offset > 0) {
+              try {
+                const maxSeek = Number.isFinite(audio.duration) && audio.duration > 0
+                  ? Math.max(0, audio.duration - 0.01)
+                  : offset;
+                audio.currentTime = Math.min(offset, maxSeek);
+              } catch (_) {}
+            }
+            if (entry.fallbackTimer) clearTimeout(entry.fallbackTimer);
+            if (sliceDur > 0) {
+              const ms = Math.max(80, Math.min(10000, Math.round(sliceDur * 1000)));
               entry.fallbackTimer = unrefTimer(setTimeout(onFinish, ms));
+            } else if (Number.isFinite(audio.duration) && audio.duration > 0) {
+              const ms = Math.max(150, Math.min(10000, Math.round((audio.duration - offset) * 1000) + 350));
+              entry.fallbackTimer = unrefTimer(setTimeout(onFinish, ms));
+            } else {
+              entry.fallbackTimer = unrefTimer(setTimeout(onFinish, 8000));
+            }
+            try {
+              const playPromise = audio.play();
+              if (playPromise && typeof playPromise.catch === "function") {
+                playPromise.catch(fallbackToSynth);
+              }
+            } catch (_) {
+              fallbackToSynth();
             }
           };
 
+          audio.onended = onFinish;
+          audio.onerror = fallbackToSynth;
+          if (sliceDur > 0) {
+            audio.ontimeupdate = () => {
+              if (entry.settled || entry.gen !== interruptGen) return;
+              if (audio.currentTime >= offset + sliceDur - 0.02) {
+                onFinish();
+              }
+            };
+          }
+
           entry.fallbackTimer = unrefTimer(setTimeout(onFinish, 8000));
-          try {
-            const playPromise = audio.play();
-            if (playPromise && typeof playPromise.catch === "function") {
-              playPromise.catch(fallbackToSynth);
+          if (isSliced) {
+            if (audio.readyState >= 1) {
+              beginSlicePlayback();
+            } else {
+              audio.onloadedmetadata = beginSlicePlayback;
+              try {
+                if (typeof audio.load === "function") audio.load();
+              } catch (_) {}
             }
-          } catch (_) {
-            fallbackToSynth();
+          } else {
+            audio.onloadedmetadata = () => {
+              if (entry.settled || entry.gen !== interruptGen) return;
+              if (Number.isFinite(audio.duration) && audio.duration > 0) {
+                if (entry.fallbackTimer) clearTimeout(entry.fallbackTimer);
+                const ms = Math.max(150, Math.min(10000, Math.round(audio.duration * 1000) + 350));
+                entry.fallbackTimer = unrefTimer(setTimeout(onFinish, ms));
+              }
+            };
+            try {
+              const playPromise = audio.play();
+              if (playPromise && typeof playPromise.catch === "function") {
+                playPromise.catch(fallbackToSynth);
+              }
+            } catch (_) {
+              fallbackToSynth();
+            }
           }
           return 0;
         }

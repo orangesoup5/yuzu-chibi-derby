@@ -1,8 +1,7 @@
   <div class="app-shell">
-    <!-- 主界面（Q4/Q5：突出主推形象 + 更换主推 + 比赛直开 + 保留配装） -->
+    <!-- 主界面（Q4：突出主推形象 + 更换主推 + 比赛直开） -->
     <section class="home-screen" id="homeScreen" aria-label="主界面">
       <div class="home-top-bar">
-        <div class="home-brand">✨ 柚子社 Q 版比赛</div>
         <div class="home-top-actions">
           <button type="button" class="home-pill-btn coin-btn" id="btnHomeCoins" title="喜欢就点个赞吧">🪙 0</button>
           <button type="button" class="home-pill-btn" id="btnHomeSettings" aria-label="打开设置">⚙️ 设置</button>
@@ -26,7 +25,6 @@
           <button type="button" class="home-nav-btn" id="btnHomeCollect">💝 收集 0/255</button>
           <button type="button" class="home-nav-btn" id="btnHomeRank">🏆 榜单</button>
           <button type="button" class="home-nav-btn" id="btnHomeUpgrade">⚡ 应援升级</button>
-          <button type="button" class="home-nav-btn" id="btnHomeWorkshop">🎨 配装</button>
         </div>
         <button type="button" class="btn-primary home-start-btn" id="btnHomeStartRace">🏁 比赛</button>
       </div>
@@ -317,129 +315,6 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-primary" id="btnCloseRankFooter">返回主页</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- M3: 作者专用可视化素材导入/导出配装抽屉（M4 封包上抖音前自动移除） -->
-    <div class="drawer-backdrop is-hidden" id="workshopDrawer" role="dialog" aria-modal="true" aria-label="作者素材配装抽屉">
-      <div class="drawer-sheet">
-        <div class="modal-header workshop-header">
-          <div>
-            <h3 class="modal-title">🎨 作者配装工作台</h3>
-            <div class="workshop-subtitle">作者专用 · M4 封包前将自动打包并移除本入口</div>
-          </div>
-          <button type="button" class="modal-close-btn" id="btnCloseWorkshop">×</button>
-        </div>
-        <div class="subtab-bar workshop-tabs" id="workshopTabBar">
-          <button type="button" class="subtab-btn active" data-ws-tab="assets">角色素材</button>
-          <button type="button" class="subtab-btn" data-ws-tab="audio">BGM与混音</button>
-          <button type="button" class="subtab-btn" data-ws-tab="pack">导入导出</button>
-        </div>
-        <div class="modal-body" id="workshopBody">
-          <!-- Tab 1: Character Assets -->
-          <div id="wsPaneAssets">
-            <div class="ws-char-bar">
-              <label for="wsCharSelect" class="ws-label">当前角色：</label>
-              <select id="wsCharSelect" class="ws-select"></select>
-              <button type="button" class="ws-mini-btn" id="btnWsToggleAddChar">＋新槽位</button>
-            </div>
-            <div id="wsAddCharForm" class="ws-card is-hidden">
-              <div class="ws-card-title">新增自定义角色槽</div>
-              <div class="ws-form-grid">
-                <input type="text" id="wsNewCharId" class="ws-input" placeholder="英文ID (如: shiori)" />
-                <input type="text" id="wsNewCharName" class="ws-input" placeholder="全名 (如: 栞那)" />
-                <input type="text" id="wsNewCharShort" class="ws-input" placeholder="简称 (2-3字)" />
-                <input type="color" id="wsNewCharColor" class="ws-color-input" value="#ec4899" />
-              </div>
-              <button type="button" class="ws-action-btn" id="btnWsCreateChar">添加角色槽</button>
-            </div>
-            <div id="wsCharAssetsContent"></div>
-          </div>
-
-          <!-- Tab 2: BGM & Chaos Audio Mixer -->
-          <div id="wsPaneAudio" class="is-hidden">
-            <div class="ws-card">
-              <div class="ws-card-title">🎚 语音总线监控（单角色 0.3s CD · 夺冠打断）</div>
-              <div class="mixer-badges">
-                <span class="mixer-pill">硬限幅 -1.5 dB</span>
-                <span class="mixer-pill" id="mxActiveVoices">当前叠音：0 路</span>
-                <span class="mixer-pill" id="mxPeakOverlap">峰值叠音：0 路</span>
-                <span class="mixer-pill" id="mxIgnoredCd">CD忽略：0</span>
-                <span class="mixer-pill" id="mxWinInterrupts">夺冠打断：0</span>
-              </div>
-              <div class="duck-meter-wrap">
-                <div class="duck-meter-label">
-                  <span>BGM 自动压低电平</span>
-                  <span id="mxDuckPct">100%</span>
-                </div>
-                <div class="progress-bar-track"><div class="progress-bar-fill bg-sky" id="mxDuckFill" style="width:100%"></div></div>
-              </div>
-              <div class="duck-meter-wrap">
-                <div class="duck-meter-label">
-                  <span>其他角色音量电平</span>
-                  <span id="mxOtherDuckPct">38%</span>
-                </div>
-                <div class="progress-bar-track"><div class="progress-bar-fill bg-pink" id="mxOtherDuckFill" style="width:38%"></div></div>
-              </div>
-              <div class="channel-stat-grid" id="mxChannelGrid"></div>
-              <div class="ws-btn-row">
-                <button type="button" class="ws-action-btn primary" id="btnWsChaosBurst">💥 多角色叠音 + 压低测试</button>
-                <button type="button" class="ws-action-btn" id="btnWsToggleBgmPreview">🎵 试听BGM</button>
-              </div>
-            </div>
-
-            <div class="ws-card">
-              <div class="ws-card-title">🎛 音量控制（统一在设置面板调整）</div>
-              <div class="info-note" id="wsAudioVolSummary">主音量 90% · BGM 42% · 语音 92% · 其他角色 38%</div>
-              <div class="ws-btn-row">
-                <button type="button" class="ws-action-btn primary" id="btnWsOpenSettings">⚙️ 打开声音设置</button>
-              </div>
-            </div>
-
-            <div class="ws-card">
-              <div class="ws-card-title">🎶 自定义背景音乐 BGM</div>
-              <div class="info-note" id="wsBgmStatus">当前：内置八音盒占位 BGM（支持 MP3/OGG/WAV/M4A）</div>
-              <div class="ws-btn-row">
-                <label class="ws-file-btn" for="inpWsBgm">上传 BGM 文件</label>
-                <input type="file" id="inpWsBgm" accept="audio/*" class="is-hidden" />
-                <button type="button" class="ws-action-btn danger" id="btnWsClearBgm">清除 BGM</button>
-              </div>
-            </div>
-
-            <div class="ws-card">
-              <div class="ws-card-title">📋 最近触发日志</div>
-              <div class="mini-list" id="mxEventLog"></div>
-            </div>
-          </div>
-
-          <!-- Tab 3: Pack Export/Import & M4 Budget -->
-          <div id="wsPanePack" class="is-hidden">
-            <div class="ws-card">
-              <div class="ws-card-title">📊 M4 抖音封包预算仪表盘</div>
-              <div class="mini-list" id="wsBudgetList"></div>
-              <p class="info-note" style="margin-top:8px;">提醒：抖音 2D 游戏硬指标为音频总数 <strong>&le; 15 个 MP3</strong>、单图 <strong>&le; 2048px</strong>。M3 阶段可自由导入任意条语音，M4 封包脚本会自动合并为 AudioSprite 与 WebP 图集。</p>
-            </div>
-            <div class="ws-card">
-              <div class="ws-card-title">📦 配装包导入与导出</div>
-              <div id="wsPackSizeWarn" class="ws-size-warn is-hidden"></div>
-              <div class="ws-btn-col">
-                <button type="button" class="ws-action-btn" id="btnWsExportSlim">🗜 手机瘦身压缩导出（不改原缓存，大幅减体积）</button>
-                <button type="button" class="ws-action-btn" id="btnWsExportSplit">🧩 原画安全分卷导出（无损，每卷≤6MB）</button>
-                <button type="button" class="ws-action-btn primary" id="btnWsExportFull">📦 导出完整配装包（PC端 / &lt;80MB 适用）</button>
-                <button type="button" class="ws-action-btn" id="btnWsShareFull">📤 手机系统分享/存到文件（完整包）</button>
-                <button type="button" class="ws-action-btn" id="btnWsExportManifest">📋 仅导出清单元数据 (轻量 JSON)</button>
-                <button type="button" class="ws-action-btn is-hidden" id="btnWsFreeMem">🧹 释放导出临时内存</button>
-                <label class="ws-file-btn block" for="inpWsImportPack">📥 导入配装包 / 分卷 JSON（支持多选）</label>
-                <input type="file" id="inpWsImportPack" accept="application/json,.json" multiple class="is-hidden" />
-                <button type="button" class="ws-action-btn danger" id="btnWsClearAll">🗑 清空全部导入素材（连点2次确认）</button>
-              </div>
-              <div class="info-note" id="wsPackStatus" style="margin-top:8px;">就绪：素材通过浏览器 IndexedDB 本地持久化，刷新不丢失。</div>
-              <div id="wsSlimActionBar" class="ws-slim-bar is-hidden"></div>
-              <div id="wsExportLinks" class="ws-export-links is-hidden"></div>
-              <div id="wsSplitExportList" class="ws-split-list is-hidden"></div>
-            </div>
-          </div>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
       // ============================================================
-      // 06_app_controller.js — State Machine, 18 Tracks, Collect/TouchBox, Dual Ranks & Author Workshop (M3)
+      // 06_app_controller.js — State Machine, 18 Tracks, Collect/TouchBox & Dual Ranks
       // ============================================================
 
       function el(id) {
@@ -65,13 +65,6 @@
         rankTab: "char", // "char" | "player"
         rankWorkFilter: "all",
         rankPeriod: "total", // "total" | "daily" | "weekly" | "monthly"
-        wsTab: "assets", // "assets" | "audio" | "pack"
-        wsCharId: "murasame",
-        wsClearConfirmUntil: 0,
-        wsSlimPack: null,
-        wsExportBusy: false,
-        wsFullForceUntil: 0,
-        wsShareForceUntil: 0,
         lastTimeMs: 0,
         accumSec: 0,
         rafId: 0,
@@ -853,10 +846,8 @@
       }
 
       function renderCurrentCanvasFrame(dt = 0) {
-        const wsDrawer = el("workshopDrawer");
-        const wsOpen = !!(wsDrawer && !wsDrawer.classList.contains("is-hidden"));
         const canvas = el("derbyCanvas");
-        if (canvas && appState.world && appState.phase !== "home" && !wsOpen) {
+        if (canvas && appState.world && appState.phase !== "home") {
           const ctx = canvas.getContext("2d");
           if (ctx) {
             renderDerbyFrame(
@@ -886,7 +877,6 @@
         const chkO = el("chkOtherVoiceEnabled");
         const slO = el("slOtherVoiceVol");
         const valO = el("valOtherVoiceVol");
-        const summary = el("wsAudioVolSummary");
 
         const mPct = Math.round((snap.masterVol !== undefined ? snap.masterVol : 0.9) * 100);
         const bPct = Math.round((snap.bgmVol !== undefined ? snap.bgmVol : 0.42) * 100);
@@ -908,10 +898,6 @@
           if (row) row.classList.toggle("is-disabled", !snap.otherVoiceEnabled);
         }
         if (valO) valO.textContent = `${oPct}%`;
-        if (summary) {
-          const otherText = snap.otherVoiceEnabled ? `${oPct}%` : "关";
-          summary.textContent = `${snap.muted ? "已静音 · " : ""}主音量 ${mPct}% · BGM ${bPct}% · 语音 ${vPct}% · 其他角色 ${otherText}`;
-        }
       }
 
       const FINISH_SKIP_GRACE_SEC = 0.35;
@@ -1594,7 +1580,7 @@
 
       function closeAllOverlays() {
         resetResultLiveState();
-        for (const id of ["pauseModal", "settingsModal", "oshiModal", "resultModal", "upgradeModal", "coinLikeModal", "collectModal", "rankModal", "workshopDrawer"]) {
+        for (const id of ["pauseModal", "settingsModal", "oshiModal", "resultModal", "upgradeModal", "coinLikeModal", "collectModal", "rankModal"]) {
           closeModal(id);
         }
         syncActiveMatchSprites();
@@ -1646,7 +1632,7 @@
               role: "oshi",
               ignoreFilter: true,
               ignoreCooldown: true,
-              interruptSelf: true,
+              interruptAll: true,
             });
             renderOshiGrid();
           });
@@ -1664,7 +1650,7 @@
           role: "oshi",
           ignoreFilter: true,
           ignoreCooldown: true,
-          interruptSelf: true,
+          interruptAll: true,
         });
       }
 
@@ -1860,466 +1846,6 @@
         }).join("");
       }
 
-      // ============================================================
-      // M3: Author-Only Visual Asset Import/Export Workshop Drawer
-      // ============================================================
-
-      function readFileAsDataUrl(file) {
-        return new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ""));
-          reader.onerror = () => reject(new Error("读取文件失败"));
-          reader.readAsDataURL(file);
-        });
-      }
-
-      function probeImageSize(dataUrl) {
-        return new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve({ width: img.naturalWidth || 0, height: img.naturalHeight || 0 });
-          img.onerror = () => resolve({ width: 0, height: 0 });
-          img.src = dataUrl;
-        });
-      }
-
-      const activeExportUrls = new Map();
-
-      function nextUiTick() {
-        return new Promise((resolve) => setTimeout(resolve, 20));
-      }
-
-      function revokeAllExportBlobUrls() {
-        for (const url of activeExportUrls.values()) {
-          if (url && typeof URL !== "undefined" && URL.revokeObjectURL) {
-            try { URL.revokeObjectURL(url); } catch (_) {}
-          }
-        }
-        activeExportUrls.clear();
-        const wrap = el("wsExportLinks");
-        if (wrap) {
-          wrap.innerHTML = "";
-          wrap.classList.add("is-hidden");
-        }
-      }
-
-      function registerExportBlobUrl(slotKey, blob) {
-        // Keep at most 1 Blob URL alive in mobile RAM at any time
-        revokeAllExportBlobUrls();
-        const key = String(slotKey || "default");
-        const url = URL.createObjectURL(blob);
-        activeExportUrls.set(key, url);
-        return url;
-      }
-
-      if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-        window.addEventListener("beforeunload", () => {
-          revokeAllExportBlobUrls();
-        });
-      }
-
-      function renderPersistentExportLink(slotKey, filename, url, sizeBytes) {
-        const wrap = el("wsExportLinks");
-        if (!wrap) return;
-        wrap.classList.remove("is-hidden");
-        const mb = ((Number(sizeBytes) || 0) / (1024 * 1024)).toFixed(2);
-        wrap.innerHTML = `<div class="ws-export-link-row"><a href="${escHtml(url)}" download="${escHtml(filename)}" rel="noopener">📎 手动保存 ${escHtml(filename)}（${mb} MB）</a></div>`;
-      }
-
-      function triggerBlobDownload(filename, blob, slotKey = filename) {
-        const url = registerExportBlobUrl(slotKey, blob);
-        renderPersistentExportLink(slotKey, filename, url, blob.size);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        a.rel = "noopener";
-        a.style.display = "none";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        return url;
-      }
-
-      function triggerJsonDownload(filename, obj) {
-        const blob = new Blob([JSON.stringify(obj)], { type: "application/octet-stream" });
-        return triggerBlobDownload(filename, blob, filename);
-      }
-
-      async function shareBlobFile(filename, blob) {
-        if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof File === "undefined") {
-          return { shared: false, reason: "unsupported" };
-        }
-        // Allocate at most one File wrapper per MIME probe to limit mobile RAM spike
-        for (const mime of ["application/json", "text/plain"]) {
-          const file = new File([blob], filename, { type: mime });
-          if (typeof navigator.canShare === "function") {
-            let can = false;
-            try { can = navigator.canShare({ files: [file] }); } catch (_) { can = false; }
-            if (!can) continue;
-          }
-          try {
-            await navigator.share({ files: [file], title: filename });
-            return { shared: true, reason: "ok" };
-          } catch (err) {
-            if (err && err.name === "AbortError") {
-              return { shared: false, reason: "cancelled" };
-            }
-          }
-        }
-        return { shared: false, reason: "unsupported" };
-      }
-
-      function renderSplitExportList(plans, packOverride = null) {
-        const listEl = el("wsSplitExportList");
-        if (!listEl) return;
-        const doneSet = new Set();
-        listEl.classList.remove("is-hidden");
-        const headerHtml = `<div class="ws-split-summary">共 ${plans.length} 卷 · 已触发 0 / ${plans.length} 卷（每次只保留最新 1 卷内存，防闪退）</div>`;
-        const rowsHtml = plans.map((p, idx) => {
-          const mb = (p.approxBytes / (1024 * 1024)).toFixed(2);
-          return `<div class="ws-split-row">
-            <div class="ws-split-meta">
-              <strong>卷 ${p.index}/${p.total}（约 ${mb} MB）</strong>
-              <span>${escHtml(p.label)}</span>
-            </div>
-            <div class="ws-split-actions">
-              <button type="button" class="ws-mini-act-btn" data-split-dl="${idx}">⬇ 下载</button>
-              <button type="button" class="ws-mini-act-btn" data-split-share="${idx}">📤 分享</button>
-            </div>
-          </div>`;
-        }).join("");
-        listEl.innerHTML = headerHtml + rowsHtml;
-
-        const updateSummary = () => {
-          const sumEl = listEl.querySelector(".ws-split-summary");
-          if (sumEl) {
-            sumEl.textContent = `共 ${plans.length} 卷 · 已触发 ${doneSet.size} / ${plans.length} 卷（每次只保留最新 1 卷内存，防闪退）`;
-          }
-        };
-
-        listEl.querySelectorAll("[data-split-dl]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const plan = plans[Number(btn.getAttribute("data-split-dl"))];
-            if (!plan) return;
-            const status = el("wsPackStatus");
-            try {
-              AssetStore.releaseDecodedMedia();
-              if (status) status.textContent = `⏳ 正在生成分卷 ${plan.index}/${plan.total}：${plan.fileName}...`;
-              await nextUiTick();
-              const blob = AssetStore.exportPartBlobFromPack(packOverride, plan, "application/octet-stream");
-              triggerBlobDownload(plan.fileName, blob, `split_${plan.index}`);
-              doneSet.add(plan.index);
-              btn.classList.add("is-done");
-              btn.textContent = "✅ 已触发";
-              updateSummary();
-              if (status) {
-                status.textContent = `✅ 分卷 ${plan.index}/${plan.total} 已生成（${(blob.size / (1024 * 1024)).toFixed(2)} MB）。若未弹出下载，请点下方手动保存链接。`;
-              }
-            } catch (err) {
-              if (status) status.textContent = `❌ 分卷 ${plan.index}/${plan.total} 导出失败：${err.message}`;
-            }
-          });
-        });
-
-        listEl.querySelectorAll("[data-split-share]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            const plan = plans[Number(btn.getAttribute("data-split-share"))];
-            if (!plan) return;
-            const status = el("wsPackStatus");
-            try {
-              AssetStore.releaseDecodedMedia();
-              if (status) status.textContent = `⏳ 正在准备分享分卷 ${plan.index}/${plan.total}...`;
-              await nextUiTick();
-              const blob = AssetStore.exportPartBlobFromPack(packOverride, plan, "application/json");
-              const res = await shareBlobFile(plan.fileName, blob);
-              if (res.shared) {
-                doneSet.add(plan.index);
-                btn.classList.add("is-done");
-                btn.textContent = "✅ 已分享";
-                updateSummary();
-                if (status) status.textContent = `✅ 已通过系统分享分卷 ${plan.index}/${plan.total}（${plan.fileName}）。`;
-              } else if (res.reason === "cancelled") {
-                if (status) status.textContent = `已取消分享分卷 ${plan.index}/${plan.total}。`;
-              } else {
-                triggerBlobDownload(plan.fileName, new Blob([blob], { type: "application/octet-stream" }), `split_${plan.index}`);
-                doneSet.add(plan.index);
-                btn.classList.add("is-done");
-                btn.textContent = "✅ 已转下载";
-                updateSummary();
-                if (status) status.textContent = `ℹ 当前浏览器不支持系统分享，已为分卷 ${plan.index}/${plan.total} 生成手动下载链接。`;
-              }
-            } catch (err) {
-              if (status) status.textContent = `❌ 分卷 ${plan.index}/${plan.total} 分享失败：${err.message}`;
-            }
-          });
-        });
-      }
-
-      function renderWorkshop() {
-        const panes = {
-          assets: el("wsPaneAssets"),
-          audio: el("wsPaneAudio"),
-          pack: el("wsPanePack"),
-        };
-        for (const [k, node] of Object.entries(panes)) {
-          if (node) node.classList.toggle("is-hidden", k !== appState.wsTab);
-        }
-        const tabBar = el("workshopTabBar");
-        if (tabBar) {
-          tabBar.querySelectorAll("[data-ws-tab]").forEach((b) => {
-            b.classList.toggle("active", b.getAttribute("data-ws-tab") === appState.wsTab);
-          });
-        }
-        if (appState.wsTab === "assets") renderWorkshopAssetsPane();
-        else if (appState.wsTab === "audio") renderWorkshopAudioPane(AudioBus.getTelemetry());
-        else {
-          AssetStore.releaseDecodedMedia();
-          renderWorkshopPackPane();
-        }
-      }
-
-      function renderWorkshopAssetsPane() {
-        const sel = el("wsCharSelect");
-        const content = el("wsCharAssetsContent");
-        if (!sel || !content) return;
-
-        if (!ROSTER.some((c) => c.id === appState.wsCharId)) appState.wsCharId = ROSTER[0].id;
-        sel.innerHTML = ROSTER.map((c) => {
-          const wm = getWorkMeta(c.workId);
-          return `<option value="${escHtml(c.id)}" ${c.id === appState.wsCharId ? "selected" : ""}>${escHtml(c.name)}（${escHtml(wm.shortName)}）</option>`;
-        }).join("");
-
-        const char = getCharacterById(appState.wsCharId);
-        const entry = AssetStore.getEntry(char.id) || { voices: {} };
-        const imgSlots = [
-          { key: "chibi", label: "Q版透明贴图", data: entry.chibi },
-          { key: "slimeDiff", label: "史莱姆差分", data: entry.slimeDiff },
-        ];
-        const exprSlots = EXPR_SLOT_META.map((m) => ({
-          key: m.key,
-          label: m.label,
-          data: entry[m.key] || null,
-        }));
-
-        const renderImgSlotCard = (s) => {
-          const warn = s.data && (s.data.width > 2048 || s.data.height > 2048);
-          const meta = s.data ? `${s.data.width || "?"}×${s.data.height || "?"}${warn ? " ⚠超2048" : ""}` : "未导入";
-          return `<div class="ws-img-slot">
-            <div style="font-size:10px;font-weight:900;">${s.label}</div>
-            <div class="ws-img-preview" data-preview-slot="${s.key}">占位</div>
-            <div class="ws-slot-meta ${warn ? "warn" : ""}">${meta}</div>
-            <div style="display:flex;gap:3px;">
-              <label class="ws-file-btn compact" for="inpImg_${s.key}">传图</label>
-              <input type="file" id="inpImg_${s.key}" data-img-slot="${s.key}" accept="image/*" class="is-hidden" />
-              ${s.data ? `<button type="button" class="ws-del-btn" data-clear-img="${s.key}">删</button>` : ""}
-            </div>
-          </div>`;
-        };
-        const imgHtml = imgSlots.map(renderImgSlotCard).join("");
-        const exprHtml = exprSlots.map(renderImgSlotCard).join("");
-
-        const voiceBlocksHtml = VOICE_CHANNELS.map((ch) => {
-          const clips = (entry.voices && entry.voices[ch]) || [];
-          const rows = clips.map((cl) => `<div class="ws-clip-row">
-            <input type="text" value="${escHtml(cl.label || cl.fileName || "")}" data-clip-label="${escHtml(cl.id)}" data-clip-ch="${ch}" />
-            <button type="button" class="voice-play-btn" data-ws-play-ch="${ch}" data-ws-play-id="${escHtml(cl.id)}">▶</button>
-            <button type="button" class="ws-del-btn" data-ws-del-ch="${ch}" data-ws-del-id="${escHtml(cl.id)}">×</button>
-          </div>`).join("");
-          return `<div class="ws-voice-block">
-            <div class="ws-voice-head">
-              <span>${escHtml(VOICE_CHANNEL_LABELS[ch])}（${clips.length} 条）</span>
-              <span style="display:flex;gap:4px;">
-                <button type="button" class="voice-play-btn" data-ws-audition="${ch}">试听</button>
-                <label class="ws-file-btn compact" for="inpVoice_${ch}">＋多选上传</label>
-                <input type="file" id="inpVoice_${ch}" data-voice-ch="${ch}" accept="audio/*" multiple class="is-hidden" />
-              </span>
-            </div>
-            ${rows || `<div style="font-size:10px;color:#94a3b8;">暂无真实语音（当前使用占位音）</div>`}
-          </div>`;
-        }).join("");
-
-        content.innerHTML = `
-          <div class="ws-card">
-            <div class="ws-card-title">🖼 图片贴图槽（${escHtml(char.name)}）</div>
-            <div class="ws-img-slots cols-2">${imgHtml}</div>
-          </div>
-          <div class="ws-card">
-            <div class="ws-card-title">🎭 四表情贴图槽（${escHtml(char.name)}）</div>
-            <div class="info-note" style="margin-bottom:6px;">常态 / 慌张 / 搞怪 / 不语 · 仅开放导入导出通道，暂不绑定触发条件</div>
-            <div class="ws-img-slots cols-2">${exprHtml}</div>
-          </div>
-          <div class="ws-card">
-            <div class="ws-card-title">🎤 六路语音槽（含赛前开跑，支持多文件同时导入）</div>
-            ${voiceBlocksHtml}
-          </div>`;
-
-        // Attach preview images via DOM API instead of interpolating huge data URLs into innerHTML
-        for (const s of [...imgSlots, ...exprSlots]) {
-          const src = s.data && (s.data.dataUrl || (s.data.url ? String(s.data.url).split("/").map(encodeURIComponent).join("/") : null));
-          if (!src) continue;
-          const box = content.querySelector(`[data-preview-slot="${s.key}"]`);
-          if (!box) continue;
-          box.textContent = "";
-          const img = document.createElement("img");
-          img.decoding = "async";
-          img.loading = "lazy";
-          img.alt = s.label;
-          img.src = src;
-          box.appendChild(img);
-        }
-
-        content.querySelectorAll("[data-img-slot]").forEach((inp) => {
-          inp.addEventListener("change", async () => {
-            const file = inp.files && inp.files[0];
-            if (!file) return;
-            const slot = inp.getAttribute("data-img-slot");
-            const dataUrl = await readFileAsDataUrl(file);
-            const dim = await probeImageSize(dataUrl);
-            await AssetStore.setCharImage(char.id, slot, { fileName: file.name, mime: file.type, width: dim.width, height: dim.height, dataUrl });
-            syncHudUI();
-            renderWorkshopAssetsPane();
-          });
-        });
-        content.querySelectorAll("[data-clear-img]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            await AssetStore.setCharImage(char.id, btn.getAttribute("data-clear-img"), null);
-            syncHudUI();
-            renderWorkshopAssetsPane();
-          });
-        });
-        content.querySelectorAll("[data-voice-ch]").forEach((inp) => {
-          inp.addEventListener("change", async () => {
-            const ch = inp.getAttribute("data-voice-ch");
-            const files = Array.from(inp.files || []);
-            for (const f of files) {
-              const dataUrl = await readFileAsDataUrl(f);
-              const cleanName = f.name.replace(/\.[^.]+$/, "");
-              await AssetStore.addCharVoice(char.id, ch, {
-                id: `v_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-                fileName: f.name,
-                label: cleanName,
-                transcript: cleanName,
-                mime: f.type,
-                dataUrl,
-              });
-            }
-            renderWorkshopAssetsPane();
-          });
-        });
-        content.querySelectorAll("[data-clip-label]").forEach((inp) => {
-          inp.addEventListener("change", async () => {
-            await AssetStore.updateVoiceLabel(char.id, inp.getAttribute("data-clip-ch"), inp.getAttribute("data-clip-label"), inp.value);
-          });
-        });
-        content.querySelectorAll("[data-ws-play-id]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const ch = btn.getAttribute("data-ws-play-ch");
-            const id = btn.getAttribute("data-ws-play-id");
-            const clip = (char.voices[ch] || []).find((x) => x.id === id);
-            AudioBus.playVoice(char.id, ch, null, clip || null, {
-              role: "oshi",
-              ignoreFilter: true,
-              ignoreCooldown: true,
-              interruptSelf: true,
-            });
-          });
-        });
-        content.querySelectorAll("[data-ws-audition]").forEach((btn) => {
-          btn.addEventListener("click", () => AudioBus.playVoice(char.id, btn.getAttribute("data-ws-audition"), null, null, {
-            role: "oshi",
-            ignoreFilter: true,
-            ignoreCooldown: true,
-            interruptSelf: true,
-          }));
-        });
-        content.querySelectorAll("[data-ws-del-id]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            await AssetStore.removeCharVoice(char.id, btn.getAttribute("data-ws-del-ch"), btn.getAttribute("data-ws-del-id"));
-            renderWorkshopAssetsPane();
-          });
-        });
-      }
-
-      function renderWorkshopAudioPane(t) {
-        const activeEl = el("mxActiveVoices");
-        const peakEl = el("mxPeakOverlap");
-        const ignoredEl = el("mxIgnoredCd");
-        const winIntEl = el("mxWinInterrupts");
-        const duckPct = el("mxDuckPct");
-        const duckFill = el("mxDuckFill");
-        const otherDuckPct = el("mxOtherDuckPct");
-        const otherDuckFill = el("mxOtherDuckFill");
-        const chGrid = el("mxChannelGrid");
-        const bgmStatus = el("wsBgmStatus");
-        const bgmBtn = el("btnWsToggleBgmPreview");
-        const logEl = el("mxEventLog");
-
-        if (activeEl) activeEl.textContent = `当前叠音：${t.activeVoices} 路`;
-        if (peakEl) peakEl.textContent = `峰值叠音：${t.peakOverlap} 路`;
-        if (ignoredEl) ignoredEl.textContent = `CD忽略：${(t.ignoredCounts && t.ignoredCounts.cooldown) || 0}`;
-        if (winIntEl) winIntEl.textContent = `夺冠打断：${t.winInterrupts || 0}`;
-        const dPct = Math.round((t.bgmDuckLevel || 1) * 100);
-        if (duckPct) duckPct.textContent = `${dPct}%${dPct < 99 ? "（压低中）" : ""}`;
-        if (duckFill) duckFill.style.width = `${dPct}%`;
-        const oPct = Math.round((t.otherDuckLevel !== undefined ? t.otherDuckLevel : t.otherVoiceVol) * 100);
-        if (otherDuckPct) {
-          if (!t.otherVoiceEnabled) otherDuckPct.textContent = "已关闭（0%）";
-          else if (t.activeOshiVoices > 0 && t.otherVoiceVol > 0.2) otherDuckPct.textContent = `${oPct}%（主推压低中）`;
-          else otherDuckPct.textContent = `${oPct}%`;
-        }
-        if (otherDuckFill) otherDuckFill.style.width = `${Math.max(0, Math.min(100, oPct))}%`;
-        if (bgmStatus) bgmStatus.textContent = `当前：${t.customBgmLabel}`;
-        if (bgmBtn) bgmBtn.textContent = t.bgmPlaying ? "⏸ 停止BGM" : "🎵 试听BGM";
-        if (chGrid) {
-          chGrid.innerHTML = ["tap", "hazard", "tick", "win"].map((ch) =>
-            `<div class="channel-stat-box"><span>${VOICE_CHANNEL_LABELS[ch]}</span><strong>${t.channelCounts[ch] || 0}</strong></div>`
-          ).join("");
-        }
-        if (logEl) {
-          logEl.innerHTML = (t.lastEvents || []).slice(0, 6).map((ev) =>
-            `<div class="mini-row"><span>${escHtml(ev.charName)} · ${escHtml(VOICE_CHANNEL_LABELS[ev.channel] || ev.channel)}${ev.role === "oshi" ? "（主推）" : ""}</span><span style="color:#64748b;font-size:10.5px;">叠${ev.activeAfter}</span></div>`
-          ).join("") || `<div style="font-size:11px;color:#94a3b8;">尚未触发语音（点击测试按钮体验叠音与主推压低）</div>`;
-        }
-        syncAudioSettingsUI(t);
-      }
-
-      function renderWorkshopPackPane() {
-        const list = el("wsBudgetList");
-        if (!list) return;
-        const st = AssetStore.getStats();
-        const audioMb = (Number(st.voiceMb) || 0) + (Number(st.bgmMb) || 0);
-        const isHuge = st.approxMb >= 50;
-        list.innerHTML = `
-          <div class="mini-row"><span>基础图片贴图</span><span>${st.baseImageCount} / ${st.baseImageSlots}（${(Number(st.baseImageMb) || 0).toFixed(1)} MB）</span></div>
-          <div class="mini-row"><span>四表情贴图</span><span>${st.exprImageCount} / ${st.exprImageSlots}（${(Number(st.exprImageMb) || 0).toFixed(1)} MB）${st.oversizedImages > 0 ? ` ⚠${st.oversizedImages}张超2048px` : ""}</span></div>
-          <div class="mini-row"><span>语音与 BGM</span><span>${st.voiceCount} 条语音${st.hasBgm ? " + 自定义BGM" : ""}（${audioMb.toFixed(1)} MB）</span></div>
-          <div class="mini-row"><span>扩展角色槽</span><span>+${st.customCharCount} 位（总 ${ROSTER.length}）</span></div>
-          <div class="mini-row"><span>本地存储占用</span><span>${st.approxMb.toFixed(2)} MB${isHuge ? "（⚠ 超大缓存）" : ""}</span></div>`;
-
-        const warnEl = el("wsPackSizeWarn");
-        const btnSlim = el("btnWsExportSlim");
-        const btnFull = el("btnWsExportFull");
-        if (warnEl) {
-          if (isHuge) {
-            warnEl.classList.remove("is-hidden");
-            warnEl.textContent = `⚠ 当前本地缓存 ${st.approxMb.toFixed(2)} MB（完整 JSON 约 ${(st.approxMb * 1.34).toFixed(0)} MB），超出手机浏览器单文件内存上限！直接点「导出完整配装包」会触发“此页存在问题”闪退。请优先使用「🗜 手机瘦身压缩导出（不改原缓存）」或「🧩 原画安全分卷导出（每卷≤6MB）」。`;
-          } else {
-            warnEl.classList.add("is-hidden");
-            warnEl.textContent = "";
-          }
-        }
-        if (btnSlim && btnFull) {
-          btnSlim.classList.toggle("primary", isHuge);
-          btnFull.classList.toggle("primary", !isHuge);
-        }
-      }
-
-      AudioBus.onTelemetry((t) => {
-        const drawer = el("workshopDrawer");
-        if (drawer && !drawer.classList.contains("is-hidden") && appState.wsTab === "audio") {
-          renderWorkshopAudioPane(t);
-        }
-      });
-
       function renderUpgradeModal() {
         const balEl = el("upgradeCoinBalance");
         const metaEl = el("upgradeCoinMeta");
@@ -2476,13 +2002,6 @@
         if (modal) modal.classList.remove("is-hidden");
       }
 
-      function openWorkshopDrawer() {
-        closeAllOverlays();
-        renderWorkshop();
-        const drawer = el("workshopDrawer");
-        if (drawer) drawer.classList.remove("is-hidden");
-      }
-
       function getOshiCheerConfig(save) {
         return resolveOshiCheerParams({
           dashLevel: save && save.cheerDashLevel ? save.cheerDashLevel : 1,
@@ -2554,7 +2073,6 @@
         el("btnHomeCollect")?.addEventListener("click", () => openCollectModal());
         el("btnHomeRank")?.addEventListener("click", () => openRankModal());
         el("btnHomeUpgrade")?.addEventListener("click", () => openUpgradeModal());
-        el("btnHomeWorkshop")?.addEventListener("click", () => openWorkshopDrawer());
 
         // Race Controls & Pause Modal
         el("btnRacePause")?.addEventListener("click", () => pauseRace());
@@ -2573,7 +2091,6 @@
         // Settings Modal
         el("btnCloseSettingsModal")?.addEventListener("click", () => closeSettingsModal());
         el("btnCloseSettingsFooter")?.addEventListener("click", () => closeSettingsModal());
-        el("btnWsOpenSettings")?.addEventListener("click", () => openSettingsModal());
         el("btnReplayTutorial")?.addEventListener("click", () => {
           closeModal("settingsModal");
           closeModal("pauseModal");
@@ -2678,56 +2195,6 @@
           renderPlayerChampionRank();
         });
 
-        // Workshop Drawer events
-        el("btnCloseWorkshop")?.addEventListener("click", () => closeAllOverlays());
-        el("workshopTabBar")?.querySelectorAll("[data-ws-tab]").forEach((b) => {
-          b.addEventListener("click", () => {
-            appState.wsTab = b.getAttribute("data-ws-tab") || "assets";
-            renderWorkshop();
-          });
-        });
-        el("wsCharSelect")?.addEventListener("change", (ev) => {
-          appState.wsCharId = ev.target.value;
-          renderWorkshopAssetsPane();
-        });
-        el("btnWsToggleAddChar")?.addEventListener("click", () => {
-          el("wsAddCharForm")?.classList.toggle("is-hidden");
-        });
-        el("btnWsCreateChar")?.addEventListener("click", async () => {
-          try {
-            await AssetStore.addCustomCharacter({
-              id: el("wsNewCharId").value,
-              name: el("wsNewCharName").value,
-              shortName: el("wsNewCharShort").value,
-              color: el("wsNewCharColor").value,
-            });
-            appState.wsCharId = el("wsNewCharId").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
-            el("wsNewCharId").value = "";
-            el("wsNewCharName").value = "";
-            el("wsNewCharShort").value = "";
-            el("wsAddCharForm").classList.add("is-hidden");
-            syncHudUI();
-            renderWorkshopAssetsPane();
-          } catch (err) {
-            alert(err.message);
-          }
-        });
-        el("btnWsChaosBurst")?.addEventListener("click", () => {
-          AudioBus.fireChaosBurst();
-        });
-        el("btnWsToggleBgmPreview")?.addEventListener("click", () => {
-          const t = AudioBus.getTelemetry();
-          if (t.bgmPlaying) AudioBus.stopBgm();
-          else {
-            appState.save.audioMuted = false;
-            appState.save.bgmMuted = false;
-            AudioBus.setMuted(false);
-            AudioBus.setBgmMuted(false);
-            persistSaveState(appState.save);
-            syncAudioSettingsUI(AudioBus.getTelemetry());
-            AudioBus.startBgm();
-          }
-        });
         el("slMasterVol")?.addEventListener("input", (ev) => {
           const v = Number(ev.target.value) / 100;
           appState.save.masterVol = v;
@@ -2766,238 +2233,6 @@
           el("valOtherVoiceVol").textContent = `${ev.target.value}%`;
           persistSaveState(appState.save);
           syncAudioSettingsUI(AudioBus.getTelemetry());
-        });
-        el("inpWsBgm")?.addEventListener("change", async (ev) => {
-          const f = ev.target.files && ev.target.files[0];
-          if (!f) return;
-          const dataUrl = await readFileAsDataUrl(f);
-          await AssetStore.setBgm({ id: `bgm_${Date.now()}`, label: f.name, mime: f.type, dataUrl });
-          renderWorkshopAudioPane(AudioBus.getTelemetry());
-        });
-        el("btnWsClearBgm")?.addEventListener("click", async () => {
-          await AssetStore.setBgm(null);
-          renderWorkshopAudioPane(AudioBus.getTelemetry());
-        });
-        el("btnWsExportSlim")?.addEventListener("click", async () => {
-          if (appState.wsExportBusy) return;
-          const btn = el("btnWsExportSlim");
-          const status = el("wsPackStatus");
-          const slimBar = el("wsSlimActionBar");
-          const splitList = el("wsSplitExportList");
-          const freeBtn = el("btnWsFreeMem");
-          appState.wsExportBusy = true;
-          if (btn) btn.disabled = true;
-          try {
-            appState.wsSlimPack = null;
-            revokeAllExportBlobUrls();
-            if (splitList) { splitList.innerHTML = ""; splitList.classList.add("is-hidden"); }
-            if (slimBar) { slimBar.innerHTML = ""; slimBar.classList.add("is-hidden"); }
-            if (status) status.textContent = "⏳ 正在准备逐张瘦身压缩（不会改动原缓存）...";
-            await nextUiTick();
-
-            const res = await AssetStore.buildSlimPackAsync({
-              chibiMaxSide: 512,
-              exprMaxSide: 512,
-              quality: 0.86,
-              onProgress: (p) => {
-                if (status) {
-                  status.textContent = `⏳ 正在逐张瘦身 (${p.done}/${p.total}) ${p.charName} · ${p.slot}... 图片 ${(p.origImageBytes / (1024 * 1024)).toFixed(1)} MB → ${(p.slimImageBytes / (1024 * 1024)).toFixed(1)} MB`;
-                }
-              },
-            });
-            appState.wsSlimPack = res.pack;
-            if (freeBtn) freeBtn.classList.remove("is-hidden");
-
-            const origJsonMb = res.stats.totalOrigJsonBytes / (1024 * 1024);
-            const slimJsonMb = res.stats.totalSlimJsonBytes / (1024 * 1024);
-            if (res.stats.totalSlimJsonBytes <= 15 * 1024 * 1024) {
-              const blob = AssetStore.exportGivenPackBlob(res.pack, "application/octet-stream");
-              const realMb = blob.size / (1024 * 1024);
-              triggerBlobDownload("yuzu-derby-pack-slim.json", blob, "slim_full");
-              if (slimBar) {
-                slimBar.classList.remove("is-hidden");
-                slimBar.innerHTML = `<button type="button" class="ws-action-btn" id="btnWsShareSlimDynamic">📤 系统分享/存到文件（瘦身完整包 ${realMb.toFixed(2)} MB）</button>`;
-                const shareSlimBtn = slimBar.querySelector("#btnWsShareSlimDynamic");
-                if (shareSlimBtn) {
-                  shareSlimBtn.addEventListener("click", async () => {
-                    if (!appState.wsSlimPack) return;
-                    try {
-                      if (status) status.textContent = "⏳ 正在调起系统分享（瘦身完整包）...";
-                      await nextUiTick();
-                      const sBlob = AssetStore.exportGivenPackBlob(appState.wsSlimPack, "application/json");
-                      const sRes = await shareBlobFile("yuzu-derby-pack-slim.json", sBlob);
-                      if (sRes.shared) {
-                        if (status) status.textContent = "✅ 已通过系统分享瘦身完整包！";
-                      } else if (sRes.reason === "cancelled") {
-                        if (status) status.textContent = "已取消系统分享。";
-                      } else {
-                        triggerBlobDownload("yuzu-derby-pack-slim.json", new Blob([sBlob], { type: "application/octet-stream" }), "slim_full");
-                        if (status) status.textContent = "ℹ 当前浏览器不支持直接分享文件，已重新生成手动下载链接。";
-                      }
-                    } catch (err) {
-                      if (status) status.textContent = `❌ 分享瘦身包失败：${err.message}`;
-                    }
-                  });
-                }
-              }
-              if (status) {
-                status.textContent = `✅ 瘦身完成（约 ${origJsonMb.toFixed(1)} MB → ${realMb.toFixed(2)} MB，已压缩 ${res.stats.compressedCount}/${res.stats.imageTotal} 张图，原缓存未改）。若未自动下载请点下方手动保存链接！`;
-              }
-            } else {
-              const plans = AssetStore.planExportPartsFromPack(res.pack, 6 * 1024 * 1024, "yuzu-derby-slim");
-              renderSplitExportList(plans, res.pack);
-              if (status) {
-                status.textContent = `✅ 瘦身完成（约 ${origJsonMb.toFixed(1)} MB → ${slimJsonMb.toFixed(1)} MB，已压缩 ${res.stats.compressedCount}/${res.stats.imageTotal} 张图，原缓存未改）。因仍超 15 MB，已自动切为 ${plans.length} 个 ≤6MB 安全分卷，请逐卷点击下载或分享！`;
-              }
-            }
-          } catch (err) {
-            if (status) status.textContent = `❌ 瘦身导出失败：${err.message}。请改用「原画安全分卷导出（每卷≤6MB）」！`;
-          } finally {
-            appState.wsExportBusy = false;
-            if (btn) btn.disabled = false;
-          }
-        });
-        el("btnWsExportFull")?.addEventListener("click", async () => {
-          const status = el("wsPackStatus");
-          const st = AssetStore.getStats();
-          if (st.approxMb >= 80 && Date.now() > appState.wsFullForceUntil) {
-            appState.wsFullForceUntil = Date.now() + 5000;
-            if (status) {
-              status.textContent = `⚠ 警告：当前缓存 ${st.approxMb.toFixed(1)} MB（完整 JSON 约 ${(st.approxMb * 1.34).toFixed(0)} MB），手机浏览器直接导出单文件必会报“此页存在问题”闪退！请改点「🗜 手机瘦身压缩导出」或「🧩 原画安全分卷导出」。仅 PC 端确认强行导出请在 5 秒内再点一次。`;
-            }
-            return;
-          }
-          appState.wsFullForceUntil = 0;
-          try {
-            AssetStore.releaseDecodedMedia();
-            if (status) status.textContent = "⏳ 正在分片打包完整配装包，请稍候...";
-            await nextUiTick();
-            const blob = AssetStore.exportPackBlob(true, "application/octet-stream");
-            triggerBlobDownload("yuzu-derby-assets-pack.json", blob, "full");
-            const mb = (blob.size / (1024 * 1024)).toFixed(2);
-            if (status) {
-              status.textContent = `✅ 已生成完整配装包（${mb} MB）。若手机拦截自动下载，请点下方手动保存链接，或改用「瘦身导出 / 原画安全分卷导出」。`;
-            }
-          } catch (err) {
-            if (status) status.textContent = `❌ 导出失败：${err.message}。请改用「原画安全分卷导出」！`;
-          }
-        });
-        el("btnWsExportSplit")?.addEventListener("click", () => {
-          const status = el("wsPackStatus");
-          const slimBar = el("wsSlimActionBar");
-          const freeBtn = el("btnWsFreeMem");
-          try {
-            appState.wsSlimPack = null;
-            if (slimBar) { slimBar.innerHTML = ""; slimBar.classList.add("is-hidden"); }
-            revokeAllExportBlobUrls();
-            AssetStore.releaseDecodedMedia();
-            const plans = AssetStore.planExportParts(6 * 1024 * 1024);
-            renderSplitExportList(plans, null);
-            if (freeBtn) freeBtn.classList.remove("is-hidden");
-            const totalMb = plans.reduce((acc, p) => acc + p.approxBytes, 0) / (1024 * 1024);
-            if (status) {
-              status.textContent = `🧩 已规划 ${plans.length} 卷无损原画分卷（每卷 ≤6MB，合计约 ${totalMb.toFixed(2)} MB）。请逐卷点击下载或分享，可大幅避免手机浏览器内存报错。`;
-            }
-          } catch (err) {
-            if (status) status.textContent = `❌ 分卷规划失败：${err.message}`;
-          }
-        });
-        el("btnWsShareFull")?.addEventListener("click", async () => {
-          const status = el("wsPackStatus");
-          const st = AssetStore.getStats();
-          if (st.approxMb >= 80 && Date.now() > appState.wsShareForceUntil) {
-            appState.wsShareForceUntil = Date.now() + 5000;
-            if (status) {
-              status.textContent = `⚠ 警告：当前缓存 ${st.approxMb.toFixed(1)} MB（完整 JSON 约 ${(st.approxMb * 1.34).toFixed(0)} MB），手机直接系统分享单文件会闪退！请改点「🗜 手机瘦身压缩导出」或「🧩 原画安全分卷导出」。仅 PC 端确认强行分享请在 5 秒内再点一次。`;
-            }
-            return;
-          }
-          appState.wsShareForceUntil = 0;
-          try {
-            AssetStore.releaseDecodedMedia();
-            if (status) status.textContent = "⏳ 正在打包完整配装包以调起系统分享...";
-            await nextUiTick();
-            const blob = AssetStore.exportPackBlob(true, "application/json");
-            const res = await shareBlobFile("yuzu-derby-assets-pack.json", blob);
-            if (res.shared) {
-              if (status) status.textContent = "✅ 已调起系统分享/存到文件面板！";
-            } else if (res.reason === "cancelled") {
-              if (status) status.textContent = "已取消系统分享。";
-            } else {
-              triggerBlobDownload("yuzu-derby-assets-pack.json", new Blob([blob], { type: "application/octet-stream" }), "full");
-              if (status) status.textContent = "ℹ 当前浏览器不支持直接分享大文件，已转为生成手动下载链接；若仍失败请用「原画安全分卷导出」。";
-            }
-          } catch (err) {
-            if (status) status.textContent = `❌ 分享失败：${err.message}。请改用「原画安全分卷导出」！`;
-          }
-        });
-        el("btnWsFreeMem")?.addEventListener("click", () => {
-          appState.wsSlimPack = null;
-          revokeAllExportBlobUrls();
-          AssetStore.releaseDecodedMedia();
-          const splitList = el("wsSplitExportList");
-          const slimBar = el("wsSlimActionBar");
-          const freeBtn = el("btnWsFreeMem");
-          if (splitList) { splitList.innerHTML = ""; splitList.classList.add("is-hidden"); }
-          if (slimBar) { slimBar.innerHTML = ""; slimBar.classList.add("is-hidden"); }
-          if (freeBtn) freeBtn.classList.add("is-hidden");
-          const status = el("wsPackStatus");
-          if (status) status.textContent = "🧹 已释放导出临时内存与解码缓存（本地素材完好无损）。";
-        });
-        el("btnWsExportManifest")?.addEventListener("click", async () => {
-          const status = el("wsPackStatus");
-          try {
-            const blob = AssetStore.exportPackBlob(false, "application/octet-stream");
-            triggerBlobDownload("yuzu-derby-manifest.json", blob, "manifest");
-            if (status) status.textContent = `✅ 已导出轻量清单元数据 JSON（${(blob.size / 1024).toFixed(1)} KB）。`;
-          } catch (err) {
-            if (status) status.textContent = `❌ 导出清单失败：${err.message}`;
-          }
-        });
-        el("inpWsImportPack")?.addEventListener("change", async (ev) => {
-          const files = Array.from((ev.target.files) || []).sort((a, b) => a.name.localeCompare(b.name));
-          if (files.length === 0) return;
-          const status = el("wsPackStatus");
-          try {
-            let lastStats = null;
-            for (let i = 0; i < files.length; i++) {
-              const f = files[i];
-              if (status) status.textContent = `⏳ 正在导入 (${i + 1}/${files.length})：${f.name}...`;
-              await nextUiTick();
-              const parsed = JSON.parse(await f.text());
-              lastStats = await AssetStore.importPack(parsed);
-            }
-            if (appState.wsTab === "pack") AssetStore.releaseDecodedMedia();
-            else syncActiveMatchSprites();
-            syncHudUI();
-            renderWorkshopPackPane();
-            if (status && lastStats) {
-              status.textContent = `✅ 已导入 ${files.length} 个文件：基础图 ${lastStats.baseImageCount} 张、表情图 ${lastStats.exprImageCount} 张、语音 ${lastStats.voiceCount} 条！`;
-            }
-          } catch (err) {
-            if (status) status.textContent = `❌ 导入失败：${err.message}`;
-          } finally {
-            ev.target.value = "";
-          }
-        });
-        el("btnWsClearAll")?.addEventListener("click", async () => {
-          const now = Date.now();
-          if (now > appState.wsClearConfirmUntil) {
-            appState.wsClearConfirmUntil = now + 3500;
-            el("btnWsClearAll").textContent = "⚠ 再点一次确认清空";
-            setTimeout(() => {
-              if (el("btnWsClearAll") && Date.now() >= appState.wsClearConfirmUntil) {
-                el("btnWsClearAll").textContent = "🗑 清空全部导入素材（连点2次确认）";
-              }
-            }, 3600);
-            return;
-          }
-          appState.wsClearConfirmUntil = 0;
-          await AssetStore.clearAll();
-          el("btnWsClearAll").textContent = "🗑 清空全部导入素材（连点2次确认）";
-          syncHudUI();
-          renderWorkshopPackPane();
-          el("wsPackStatus").textContent = "🗑 已清空全部导入素材。";
         });
 
         if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -3157,9 +2392,6 @@
         stepFxState,
         AudioBus,
         AssetStore,
-        triggerBlobDownload,
-        registerExportBlobUrl,
-        revokeAllExportBlobUrls,
         syncActiveMatchSprites,
         createCameraState,
         computeCameraTransform,
@@ -3182,7 +2414,6 @@
         openOshiModal,
         openCollectModal,
         openRankModal,
-        openWorkshopDrawer,
         prepareMatch,
         measureHomeOshiCenter,
         getIrisGeometry,
@@ -3227,7 +2458,7 @@
             measureHomeOshiCenter();
           });
         }
-        AssetStore.load().then(() => {
+        AssetStore.load({ resetCache: wasSaveResetThisSession() }).then(() => {
           syncActiveMatchSprites();
           syncHudUI();
           const oshiModal = el("oshiModal");

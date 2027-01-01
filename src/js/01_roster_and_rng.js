@@ -2,8 +2,13 @@
       // 01_roster_and_rng.js — Deterministic PRNG, 17+ Heroine Roster & 1+6 Matchmaking
       // ============================================================
 
-      const STORAGE_KEY = "yuzu_chibi_derby_v2";
-      const LEGACY_STORAGE_KEYS = ["yuzu_chibi_derby_v1"];
+      const STORAGE_KEY = "yuzu_chibi_derby_v3";
+      const LEGACY_STORAGE_KEYS = ["yuzu_chibi_derby_v1", "yuzu_chibi_derby_v2"];
+      let didResetLegacySave = false;
+
+      function wasSaveResetThisSession() {
+        return didResetLegacySave;
+      }
 
       function createRng(seed) {
         let a = (Number(seed) >>> 0) || 1;
@@ -265,7 +270,7 @@
       function loadSaveState() {
         const keys = getPeriodKeys();
         const defaults = {
-          version: 2,
+          version: 3,
           oshiId: "murasame",
           trackId: "sakura_chaos",
           tutorialCompleted: false,
@@ -295,22 +300,37 @@
           otherVoiceVol: 0.38,
           showMockRanks: true,
         };
+        const clearLegacyKeys = () => {
+          for (const legacyKey of LEGACY_STORAGE_KEYS) {
+            try {
+              if (typeof localStorage !== "undefined") {
+                localStorage.removeItem(legacyKey);
+              } else {
+                delete memStorage[legacyKey];
+              }
+            } catch (_) {}
+          }
+        };
         try {
           const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : memStorage[STORAGE_KEY];
           if (!raw) {
-            for (const legacyKey of LEGACY_STORAGE_KEYS) {
-              try {
-                if (typeof localStorage !== "undefined") {
-                  localStorage.removeItem(legacyKey);
-                } else {
-                  delete memStorage[legacyKey];
-                }
-              } catch (_) {}
-            }
+            clearLegacyKeys();
+            didResetLegacySave = true;
             return defaults;
           }
           const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object" || Number(parsed.version) < 2) return defaults;
+          if (!parsed || typeof parsed !== "object" || Number(parsed.version) < 3) {
+            try {
+              if (typeof localStorage !== "undefined") {
+                localStorage.removeItem(STORAGE_KEY);
+              } else {
+                delete memStorage[STORAGE_KEY];
+              }
+            } catch (_) {}
+            clearLegacyKeys();
+            didResetLegacySave = true;
+            return defaults;
+          }
           const mergedPeriod = {
             daily: (parsed.periodWins && parsed.periodWins.daily && parsed.periodWins.daily.key === keys.daily)
               ? parsed.periodWins.daily : { key: keys.daily, wins: 0 },
@@ -323,7 +343,7 @@
           return {
             ...defaults,
             ...parsed,
-            version: 2,
+            version: 3,
             tutorialCompleted,
             camMode: "oshi",
             coins: Math.max(0, Math.floor(Number(parsed.coins) || 0)),
@@ -339,6 +359,8 @@
             periodWins: mergedPeriod,
           };
         } catch (_) {
+          clearLegacyKeys();
+          didResetLegacySave = true;
           return defaults;
         }
       }

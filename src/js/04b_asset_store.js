@@ -297,12 +297,18 @@
           }
         }
 
-        async function load() {
-          const saved = await readRaw();
-          if (saved && typeof saved === "object" && saved.chars) {
-            state = saved;
-          } else {
+        async function load(options) {
+          const resetCache = !!(options && options.resetCache);
+          if (resetCache) {
             state = createEmptyPack();
+            await writeRaw(state);
+          } else {
+            const saved = await readRaw();
+            if (saved && typeof saved === "object" && saved.chars) {
+              state = saved;
+            } else {
+              state = createEmptyPack();
+            }
           }
           let defaults = null;
           const isFileProto = typeof location !== "undefined" && location.protocol === "file:";
